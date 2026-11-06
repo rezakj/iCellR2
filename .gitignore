@@ -1,0 +1,25 @@
+# R / build
+.Rproj.user/
+.Rhistory
+.RData
+.RDataTmp
+.Ruserdata
+*.Rcheck/
+iCellR2.Rcheck/
+*.tar.gz
+src/*.o
+src/*.so
+src/*.dll
+src/RcppExports.cpp.bak
+
+# OS / IDE
+.DS_Store
+.cursor/
+*.swp
+*~
+
+# Local SODA / demo outputs (never ship)
+*.soda/
+iCellR2_import/
+iCellR2_agg_tmp/
+cache/
