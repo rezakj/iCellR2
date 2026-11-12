@@ -508,14 +508,16 @@ hto.demux <- function(
   features <- as.character(features)
   if (length(features) < 1L) stop("No RNA features left to export.")
 
-  tags <- unique(as.character(anno$assignment.annotation))
+  assign_chr <- as.character(anno$assignment.annotation)
+  tags <- unique(assign_chr)
   tags <- tags[!is.na(tags) & nzchar(tags)]
   if (length(tags) < 1L) stop("No HTO assignments to demux.")
+  cells_by_tag <- split(rownames(anno), factor(assign_chr, levels = tags))
   out_paths <- character(0)
   for (i in seq_along(tags)) {
     tag <- tags[[i]]
     if (is.function(progress)) progress(i - 1L, length(tags))
-    cells <- rownames(anno)[as.character(anno$assignment.annotation) == tag]
+    cells <- cells_by_tag[[tag]]
     if (isTRUE(verbose)) message(" getting sample ", tag, " ...")
     path <- .ic2_hto_stream_tag(
       handles = handles,
@@ -538,10 +540,46 @@ hto.demux <- function(
 }
 
 
+#' Remap a sparse block onto a fixed feature order (drop non-matching rows).
+#' @keywords internal
+.ic2_hto_remap_features <- function(raw, features, feature_ids = NULL) {
+  raw <- .ic2_to_dgCMatrix(raw)
+  rn <- rownames(raw)
+  if (is.null(rn)) rn <- as.character(feature_ids)
+  features <- as.character(features)
+  nc <- ncol(raw)
+  if (identical(as.character(rn), features)) return(raw)
+  dest_row <- match(as.character(rn), features)
+  ii <- raw@i + 1L
+  keep <- !is.na(dest_row[ii])
+  if (!any(keep)) {
+    return(Matrix::sparseMatrix(
+      i = integer(0),
+      j = integer(0),
+      x = numeric(0),
+      dims = c(length(features), nc),
+      dimnames = list(features, colnames(raw))
+    ))
+  }
+  jj <- rep.int(seq_len(nc), diff(raw@p))
+  Matrix::sparseMatrix(
+    i = dest_row[ii[keep]],
+    j = jj[keep],
+    x = raw@x[keep],
+    dims = c(length(features), nc),
+    dimnames = list(features, colnames(raw)),
+    index1 = TRUE
+  )
+}
+
+
 #' Stream selected cells from assay handles into one 10x directory or HDF5.
+#'
+#' Single-pass read: accumulate remapped CSC pieces, then one bulk write.
+#' Avoids the old nnz double-read and per-column HDF5 hyperslab writes.
 #' @keywords internal
 .ic2_hto_stream_tag <- function(
-    handles, cells, features, out.dir, prefix, tag, format, chunk.cells = 2000L, verbose = TRUE
+    handles, cells, features, out.dir, prefix, tag, format, chunk.cells = 4000L, verbose = TRUE
 ) {
   cells <- unique(as.character(cells))
   cells <- cells[!is.na(cells) & nzchar(cells)]
@@ -563,154 +601,71 @@ hto.demux <- function(
   if (length(plan) < 1L) return(NULL)
   chunk.cells <- as.integer(max(1L, chunk.cells))
 
-  count_chunk <- function(h, cols) {
-    raw <- .ic2_to_dgCMatrix(.ic2_read_cols(h, cols))
-    rn <- rownames(raw)
-    if (is.null(rn)) rn <- as.character(h$feature_ids)
-    dest_row <- match(rn, features)
-    ii <- raw@i + 1L
-    keep <- !is.na(dest_row[ii])
-    list(nnz = sum(keep), dest_row = dest_row, raw = raw, keep = keep)
-  }
-
-  nnz <- 0
-  for (p in plan) {
-    starts <- seq.int(1L, length(p$cols), by = chunk.cells)
-    for (s in starts) {
-      e <- min(s + chunk.cells - 1L, length(p$cols))
-      nnz <- nnz + count_chunk(p$handle, p$cols[s:e])$nnz
-    }
-  }
-
   barcodes <- unlist(lapply(plan, function(p) p$ids), use.names = FALSE)
+  nc <- length(barcodes)
   tag_clean <- .ic2_clean_names(tag)[1L]
-  dest <- file.path(out.dir, paste(prefix, tag_clean, length(barcodes), sep = "_"))
+  dest <- file.path(out.dir, paste(prefix, tag_clean, nc, sep = "_"))
   if (isTRUE(verbose)) {
-    message(" number of cells ", length(barcodes))
+    message(" number of cells ", nc)
     message(" writing sample ", tag, " ...")
   }
+
+  ## Single pass: read each selected column once, remap features, stash CSC pieces.
+  i_parts <- list()
+  x_parts <- list()
+  p_out <- numeric(nc + 1L)
+  p_out[1L] <- 0
+  col0 <- 0L
+  nnz_acc <- 0
+  part_n <- 0L
+  for (p in plan) {
+    starts <- seq.int(1L, length(p$cols), by = chunk.cells)
+    for (s in starts) {
+      e <- min(s + chunk.cells - 1L, length(p$cols))
+      raw <- .ic2_read_cols(p$handle, p$cols[s:e])
+      sub <- .ic2_hto_remap_features(raw, features, feature_ids = p$handle$feature_ids)
+      n_sub <- ncol(sub)
+      if (length(sub@x)) {
+        part_n <- part_n + 1L
+        i_parts[[part_n]] <- as.integer(sub@i)
+        x_parts[[part_n]] <- as.numeric(sub@x)
+        dp <- as.numeric(diff(sub@p))
+        p_out[(col0 + 2L):(col0 + n_sub + 1L)] <- nnz_acc + cumsum(dp)
+        nnz_acc <- nnz_acc + sum(dp)
+      } else if (n_sub > 0L) {
+        p_out[(col0 + 2L):(col0 + n_sub + 1L)] <- nnz_acc
+      }
+      col0 <- col0 + n_sub
+    }
+  }
+  i_all <- if (part_n) unlist(i_parts, use.names = FALSE) else integer(0)
+  x_all <- if (part_n) unlist(x_parts, use.names = FALSE) else numeric(0)
+
   if (identical(format, "10x_dir")) {
-    .ic2_hto_write_mtx_stream(plan, features, barcodes, dest, nnz, chunk.cells, count_chunk)
+    mat <- Matrix::sparseMatrix(
+      i = i_all,
+      p = as.integer(p_out),
+      x = x_all,
+      dims = c(length(features), nc),
+      dimnames = list(features, barcodes),
+      index1 = FALSE
+    )
+    .ic2_write_10x_mtx_dir(mat, dest)
     return(dest)
   }
+
   dest_h5 <- paste0(dest, ".h5")
-  .ic2_hto_write_h5_stream(plan, features, barcodes, dest_h5, nnz, chunk.cells, count_chunk)
+  .ic2_write_tenx_hdf5(
+    filepath = dest_h5,
+    i = i_all,
+    p = as.integer(p_out),
+    x = x_all,
+    barcodes = as.character(barcodes),
+    feature_ids = features,
+    feature_names = features,
+    feature_types = "Gene Expression",
+    genome = "unknown",
+    overwrite = TRUE
+  )
   dest_h5
-}
-
-
-#' @keywords internal
-.ic2_hto_write_mtx_stream <- function(plan, features, barcodes, dest, nnz, chunk.cells, count_chunk) {
-  if (dir.exists(dest)) unlink(dest, recursive = TRUE)
-  dir.create(dest, recursive = TRUE, showWarnings = FALSE)
-  con <- file(file.path(dest, "matrix.mtx"), open = "wt")
-  on.exit(try(close(con), silent = TRUE), add = TRUE)
-  writeLines(c(
-    "%%MatrixMarket matrix coordinate real general",
-    paste(length(features), length(barcodes), format(nnz, scientific = FALSE, trim = TRUE))
-  ), con)
-  col0 <- 0L
-  for (p in plan) {
-    starts <- seq.int(1L, length(p$cols), by = chunk.cells)
-    for (s in starts) {
-      e <- min(s + chunk.cells - 1L, length(p$cols))
-      got <- count_chunk(p$handle, p$cols[s:e])
-      raw <- got$raw
-      if (length(raw@x) < 1L) {
-        col0 <- col0 + (e - s + 1L)
-        next
-      }
-      ii <- raw@i + 1L
-      keep <- got$keep
-      rows <- got$dest_row[ii[keep]]
-      ptr <- raw@p
-      cols <- integer(sum(keep))
-      pos <- 1L
-      for (j in seq_len(ncol(raw))) {
-        a <- ptr[j] + 1L
-        b <- ptr[j + 1L]
-        if (b >= a) {
-          n_keep <- sum(keep[a:b])
-          if (n_keep > 0L) {
-            cols[pos:(pos + n_keep - 1L)] <- col0 + j
-            pos <- pos + n_keep
-          }
-        }
-      }
-      vals <- raw@x[keep]
-      vals <- if (isTRUE(all(vals == round(vals)))) as.integer(round(vals)) else vals
-      writeLines(paste(rows, cols, vals), con)
-      col0 <- col0 + (e - s + 1L)
-    }
-  }
-  close(con)
-  on.exit(NULL)
-  utils::write.table(
-    barcodes, file = gzfile(file.path(dest, "barcodes.tsv.gz")),
-    row.names = FALSE, col.names = FALSE, quote = FALSE
-  )
-  utils::write.table(
-    cbind(features, features), file = gzfile(file.path(dest, "genes.tsv.gz")),
-    sep = "\t", row.names = FALSE, col.names = FALSE, quote = FALSE
-  )
-  invisible(dest)
-}
-
-
-#' @keywords internal
-.ic2_hto_write_h5_stream <- function(plan, features, barcodes, dest, nnz, chunk.cells, count_chunk) {
-  if (!requireNamespace("hdf5r", quietly = TRUE)) stop("Package 'hdf5r' is required.")
-  if (file.exists(dest)) unlink(dest)
-  dir.create(dirname(dest), recursive = TRUE, showWarnings = FALSE)
-  nr <- length(features)
-  nc <- length(barcodes)
-  h5 <- hdf5r::H5File$new(dest, mode = "w")
-  on.exit(try(h5$close_all(), silent = TRUE), add = TRUE)
-  mg <- h5$create_group("matrix")
-  fg <- mg$create_group("features")
-  mg[["barcodes"]] <- as.character(barcodes)
-  mg[["shape"]] <- as.integer(c(nr, nc))
-  chunk <- as.integer(min(max(nnz, 1), 5000000))
-  ds_data <- mg$create_dataset(
-    "data", dtype = hdf5r::h5types$H5T_NATIVE_DOUBLE,
-    dims = max(nnz, 1), chunk_dims = chunk
-  )
-  ds_idx <- mg$create_dataset(
-    "indices", dtype = hdf5r::h5types$H5T_NATIVE_INT,
-    dims = max(nnz, 1), chunk_dims = chunk
-  )
-  indptr <- numeric(nc + 1L)
-  indptr[1L] <- 0
-  pos <- 0
-  col0 <- 0L
-  for (p in plan) {
-    starts <- seq.int(1L, length(p$cols), by = chunk.cells)
-    for (s in starts) {
-      e <- min(s + chunk.cells - 1L, length(p$cols))
-      got <- count_chunk(p$handle, p$cols[s:e])
-      raw <- got$raw
-      ptr <- raw@p
-      for (j in seq_len(ncol(raw))) {
-        a <- ptr[j] + 1L
-        b <- ptr[j + 1L]
-        n_add <- if (b >= a) sum(got$keep[a:b]) else 0L
-        if (n_add > 0L) {
-          sl <- a:b
-          sl <- sl[got$keep[sl]]
-          .ic2_h5_write_1d(ds_idx, pos + 1, as.integer(got$dest_row[raw@i[sl] + 1L] - 1L))
-          .ic2_h5_write_1d(ds_data, pos + 1, as.numeric(raw@x[sl]))
-          pos <- pos + n_add
-        }
-        indptr[col0 + j + 1L] <- pos
-      }
-      col0 <- col0 + (e - s + 1L)
-    }
-  }
-  mg[["indptr"]] <- indptr
-  fg[["id"]] <- features
-  fg[["name"]] <- features
-  fg[["feature_type"]] <- rep("Gene Expression", nr)
-  fg[["genome"]] <- rep("unknown", nr)
-  h5$flush()
-  invisible(dest)
 }

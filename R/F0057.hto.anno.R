@@ -470,11 +470,8 @@ hto.anno <- function(
   format <- match.arg(format)
   dir.create(out.dir, recursive = TRUE, showWarnings = FALSE)
 
-  if (inherits(rna.data, "Matrix")) {
-    rna <- rna.data
-  } else {
-    rna <- as.matrix(rna.data)
-  }
+  ## Keep sparse: never densify a data.frame / Matrix via as.matrix().
+  rna <- .ic2_to_dgCMatrix(rna.data)
   if (is.null(colnames(rna)) || is.null(rownames(rna))) {
     stop("'rna.data' must have rownames (genes) and colnames (cells).")
   }
