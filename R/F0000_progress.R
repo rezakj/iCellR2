@@ -112,14 +112,20 @@ NULL
   if (length(tools) > 0L) {
     rows <- vapply(seq_along(tools), function(i) {
       t <- tools[[i]]
+      rate <- if (!is.null(t$cells_per_sec) && is.finite(t$cells_per_sec)) {
+        .ic2_fmt_num(round(as.numeric(t$cells_per_sec)))
+      } else {
+        "—"
+      }
       sprintf(
-        "%4d  | %-22s | %-10s | %8.1f | %+8.0f | %s",
+        "%4d  | %-22s | %-10s | %8.1f | %+8.0f | %12s | %s",
         i,
         substr(as.character(t$function_name %||% "?"), 1L, 22L),
         .ic2_fmt_time(t$wall),
         as.numeric(t$cpu %||% 0),
         max(0, as.numeric(t$peak_delta %||% 0)),
-        as.character(t$timestamp %||% " - ")
+        rate,
+        as.character(t$timestamp %||% "—")
       )
     }, character(1))
     path_rows <- unlist(lapply(seq_along(tools), function(i) {
@@ -130,8 +136,8 @@ NULL
           i,
           as.character(t$function_name %||% "?")
         ),
-        sprintf("#        input:   %s", t$input_dir %||% " - "),
-        sprintf("#        output:  %s", t$output_dir %||% " - ")
+        sprintf("#        input:   %s", t$input_dir %||% "—"),
+        sprintf("#        output:  %s", t$output_dir %||% "—")
       )
       inns <- t$inputs %||% list()
       outs <- t$outputs %||% list()
@@ -157,19 +163,19 @@ NULL
   }
 
   sep <- paste0(
-    "------+------------------------+------------+----------+----------+---------------------------"
+    "------+------------------------+------------+----------+----------+--------------+---------------------------"
   )
   hdr <- paste0(
-    "   #  | function               | wall       |  CPU (s) | RAM delta MB | finished"
+    "   #  | function               | wall       |  CPU (s) | RAM Δ MB |     cells/s | finished"
   )
 
   out <- c(
-    "# iCellR2 benchmark.txt  -  timing for every function run in this SODA archive",
+    "# iCellR2 benchmark.txt — timing for every function run in this SODA archive",
     paste0("# SODA:    ", soda_norm),
     paste0("# Updated: ", format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z")),
     "#",
     "# Wall = elapsed clock time. CPU = user+system process time.",
-    "# RAM delta = peak R memory growth during the call (MB).",
+    "# RAM Δ = peak R memory growth during the call (MB). cells/s when available.",
     "# This file is rewritten after each finished iCellR2 function.",
     "#",
     sep,
@@ -186,9 +192,9 @@ NULL
     sprintf("#   Tools finished: %s", .ic2_fmt_num(st$n_tools %||% length(tools))),
     sprintf("#   Total wall:     %s", .ic2_fmt_time(st$total_wall %||% 0)),
     sprintf("#   Total CPU:      %.1fs", as.numeric(st$total_cpu %||% 0)),
-    sprintf("#   Peak RAM delta:     +%.0f MB", max(0, as.numeric(st$peak_ram_delta %||% 0))),
-    sprintf("#   Last step:      %s", st$last_step %||% " - "),
-    sprintf("#   Last finished:  %s", st$last_finished %||% " - "),
+    sprintf("#   Peak RAM Δ:     +%.0f MB", max(0, as.numeric(st$peak_ram_delta %||% 0))),
+    sprintf("#   Last step:      %s", st$last_step %||% "—"),
+    sprintf("#   Last finished:  %s", st$last_finished %||% "—"),
     "#"
   )
 
@@ -487,9 +493,9 @@ NULL
     sprintf("Tools finished:%s", paste0(" ", .ic2_fmt_num(st$n_tools))),
     sprintf("Total wall:    %s", .ic2_fmt_time(st$total_wall)),
     sprintf("Total CPU:     %.1fs", as.numeric(st$total_cpu)),
-    sprintf("Peak RAM delta:    +%.0f MB", max(0, as.numeric(st$peak_ram_delta))),
-    sprintf("Last step:     %s", st$last_step %||% " - "),
-    sprintf("Last finished: %s", st$last_finished %||% " - "),
+    sprintf("Peak RAM Δ:    +%.0f MB", max(0, as.numeric(st$peak_ram_delta))),
+    sprintf("Last step:     %s", st$last_step %||% "—"),
+    sprintf("Last finished: %s", st$last_finished %||% "—"),
     "Processing:",
     tool_lines,
     "=================================",
