@@ -518,9 +518,14 @@ run.impute <- function(
     cache_M <- M
     cache_ids <- neigh_ids
 
-    ## Build sparse weight matrix neighbors  x  targets
+    ## Build sparse weight matrix neighbors  x  targets.
+    ## knn rows are targets; R stores matrices column-major, so flatten
+    ## with t(nb_mat) (or use times=nn with as.integer(nb_mat)) so each
+    ## target is paired with its own nn neighbors — matching classic
+    ## rowMeans(my.data[, knn[i, ]]). Using as.integer(nb_mat) with
+    ## each=nn scrambled neighbors across targets (MS4A1 "bleed").
     nb_mat <- knn_idx[tgt, , drop = FALSE]
-    loc <- match(cell_ids[as.integer(nb_mat)], colnames(M))
+    loc <- match(cell_ids[as.integer(t(nb_mat))], colnames(M))
     if (anyNA(loc)) {
       stop("Internal error: neighbor cell missing from gathered assay block.")
     }
