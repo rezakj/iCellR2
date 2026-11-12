@@ -148,8 +148,8 @@ run.clustering <- function(
 
   ## Resolve dims
   if (is.null(dims)) {
-    if (identical(reduction, "pca")) {
-      pca <- x@modalities[[modality]]$reductions$pca
+    if (reduction %in% c("pca", "aligned_pca")) {
+      pca <- x@modalities[[modality]]$reductions[[reduction]]
       opt <- x@misc$opt.pcs %||% pca$opt.pcs %||% min(10L, ncol(emb))
       dims <- seq_len(min(as.integer(opt), ncol(emb)))
     } else {
@@ -316,6 +316,7 @@ run.clustering <- function(
   meta <- list(
     modality = modality,
     reduction = reduction,
+    based_on = reduction,
     aligned = isTRUE(src$aligned),
     mark = src$mark,
     dims = dims,

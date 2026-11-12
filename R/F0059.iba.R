@@ -449,3 +449,51 @@ iba <- function(
     base
   }
 }
+
+
+#' Default scatter reduction for \code{cluster.plot} / \code{gene.plot}.
+#'
+#' Prefers \code{active_reduction} when it is plottable, otherwise the first
+#' available among aligned UMAP, UMAP, then other common embeddings. This keeps
+#' scatter plots on \code{aligned_umap} after \code{iba()} + \code{run.umap()}
+#' instead of hard-coding \code{"umap"}.
+#' @keywords internal
+.ic2_default_scatter_reduction <- function(
+    x,
+    modality = "rna",
+    allowed = c(
+      "aligned_umap", "umap", "aligned_knetl", "knetl",
+      "aligned_tsne", "tsne", "cgumap", "ptumap", "cgmap",
+      "aligned_pca", "pca", "cgpca"
+    )
+) {
+  modality <- tolower(as.character(modality)[1L])
+  reds <- x@modalities[[modality]]$reductions
+  if (is.null(reds) || !length(reds)) {
+    stop(
+      "No reductions for modality '", modality,
+      "'. Run run.pca() / run.umap() first."
+    )
+  }
+  active <- x@modalities[[modality]]$active_reduction
+  if (!is.null(active) && nzchar(as.character(active)[1L])) {
+    a <- as.character(active)[1L]
+    if (a %in% allowed && !is.null(reds[[a]])) {
+      return(a)
+    }
+  }
+  prefer <- c(
+    "aligned_umap", "umap", "aligned_knetl", "knetl",
+    "aligned_tsne", "tsne", "cgumap", "ptumap", "cgmap",
+    "aligned_pca", "pca", "cgpca"
+  )
+  for (cand in prefer) {
+    if (cand %in% allowed && !is.null(reds[[cand]])) {
+      return(cand)
+    }
+  }
+  stop(
+    "No plottable reduction for modality '", modality,
+    "'. Run run.umap() (or run.pca()) first."
+  )
+}

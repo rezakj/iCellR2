@@ -441,6 +441,7 @@
     name = reduction.name,
     modality = modality,
     input = input,
+    based_on = input,
     method = method,
     dims = dims,
     n_components = ncol(emb_out),

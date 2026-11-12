@@ -30,13 +30,16 @@
 #'   only. Violin, box, and bar keep the transformed expression
 #'   (\code{log2(x+1)} by default) so the axis does not go below zero.
 #'   Ignored when assay is already \code{"scale.data"}.
-#' @param reduction Reduction for scatter: \code{"umap"}, \code{"pca"},
-#'   \code{"aligned_umap"}, \code{"cgmap"}, \code{"cgpca"}, \code{"cgumap"}.
-#'   Default \code{"umap"}.
+#' @param reduction Reduction for scatter. Default \code{"auto"} follows
+#'   \code{active_reduction} / prefers \code{aligned_umap} when present
+#'   (same rule as \code{\link{cluster.plot}}). Explicit:
+#'   \code{"umap"}, \code{"pca"}, \code{"aligned_umap"}, \code{"cgmap"},
+#'   \code{"cgpca"}, \code{"cgumap"}. Ignored for violin / box / bar.
 #' @param dims Dimensions for scatter (length 2). Default \code{1:2}.
 #' @param plot.type \code{"scatter"} (default), \code{"violin"},
 #'   \code{"boxplot"} (jitter + violin + box + mean), or \code{"barplot"}
 #'   (mean +/- SD whiskers). Aliases: \code{"box"}, \code{"bar"}.
+#'   Heatmap-style plots are separate helpers and are unchanged.
 #' @param cell.size Point size (scatter / boxplot jitter). Default \code{0.2}
 #'   for scatter; boxplot jitter uses the same argument (try \code{0.4}).
 #' @param cell.color Jitter point color for \code{boxplot}. Default
@@ -66,7 +69,7 @@
 #'
 #' @examples
 #' \dontrun{
-#' gene.plot(obj, gene = "CD3D")                          # main.data (default)
+#' gene.plot(obj, gene = "CD3D")                          # active / aligned UMAP
 #' gene.plot(obj, gene = "CD3D", data.type = "raw.data")
 #' gene.plot(obj, gene = "CD3D", data.type = "imputed.data")
 #' gene.plot(obj, gene = c("CD3D", "MS4A1"), reduction = "umap")
@@ -85,7 +88,7 @@ gene.plot <- function(
     assay.name = NULL,
     transform = c("auto", "none", "log2p1", "log1p"),
     scale.rows = TRUE,
-    reduction = c("umap", "pca", "aligned_umap", "cgmap", "cgpca", "cgumap"),
+    reduction = "auto",
     dims = 1:2,
     plot.type = c("scatter", "violin", "boxplot", "barplot"),
     cell.size = 0.2,
@@ -108,7 +111,6 @@ gene.plot <- function(
 ) {
   .ic2_require_object(x)
   transform <- match.arg(transform)
-  reduction <- match.arg(reduction)
   modality <- tolower(modality)
   dims <- as.integer(dims)
   chunk.size <- as.integer(chunk.size)
@@ -139,6 +141,27 @@ gene.plot <- function(
       "using static ggplot."
     )
     interactive <- FALSE
+  }
+
+  red_choices <- c("auto", "umap", "pca", "aligned_umap", "cgmap", "cgpca", "cgumap")
+  red_arg <- tolower(as.character(reduction %||% "auto")[1L])
+  if (identical(plot.type, "scatter")) {
+    if (identical(red_arg, "auto") || !nzchar(red_arg)) {
+      reduction <- .ic2_default_scatter_reduction(
+        x, modality,
+        allowed = setdiff(red_choices, "auto")
+      )
+    } else {
+      reduction <- match.arg(red_arg, red_choices)
+      if (identical(reduction, "auto")) {
+        reduction <- .ic2_default_scatter_reduction(
+          x, modality,
+          allowed = setdiff(red_choices, "auto")
+        )
+      }
+    }
+  } else if (!identical(red_arg, "auto") && nzchar(red_arg)) {
+    reduction <- match.arg(red_arg, red_choices)
   }
 
   rep <- .ic2_new_reporter("gene.plot", verbose, soda_root = x@storage$root_dir)

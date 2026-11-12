@@ -265,6 +265,7 @@ run.impute <- function(
     new.assay.name = new.assay.name,
     imp.method = "iCellR.imp",
     reduction = reduction,
+    based_on = reduction,
     dims = as.integer(dims),
     nn = as.integer(nn),
     aligned = isTRUE(src$aligned),

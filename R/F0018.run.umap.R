@@ -398,6 +398,7 @@ run.umap <- function(
     mark = src$mark,
     aligned = isTRUE(src$aligned),
     source = src$name,
+    based_on = src$name,
     modality = modality,
     dims = as.integer(dims),
     n_components = as.integer(n_components),
@@ -444,6 +445,7 @@ run.umap <- function(
   umap_ref$aligned <- isTRUE(src$aligned)
   umap_ref$mark <- src$mark
   umap_ref$source <- src$name
+  umap_ref$based_on <- src$name
   x@modalities[[modality]]$reductions[[out_name]] <- umap_ref
   x@modalities[[modality]]$active_reduction <- out_name
   if (identical(modality, "rna")) {
@@ -456,6 +458,7 @@ run.umap <- function(
   }
   x@params$dimensionality_reduction[[modality]][[out_name]] <- list(
     source = src$name,
+    based_on = src$name,
     aligned = isTRUE(src$aligned),
     mark = src$mark,
     dims = dims,

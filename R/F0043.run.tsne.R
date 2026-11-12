@@ -105,14 +105,16 @@ run.tsne <- function(
   .ic2_h5_write_dense(lay, emb_path)
   meta <- list(
     name = name, mark = src$mark, aligned = isTRUE(src$aligned),
-    source = src$name, modality = modality, dims = as.integer(dims),
+    source = src$name, based_on = src$name, modality = modality,
+    dims = as.integer(dims),
     perplexity = perplexity, theta = theta,
     paths = list(embeddings = emb_path)
   )
   .ic2_soda_write_json(meta, meta_path)
   x@modalities[[modality]]$reductions[[name]] <- list(
     cell_embeddings = emb_path, meta_path = meta_path,
-    aligned = isTRUE(src$aligned), mark = src$mark, source = src$name
+    aligned = isTRUE(src$aligned), mark = src$mark,
+    source = src$name, based_on = src$name
   )
   x@modalities[[modality]]$active_reduction <- name
   x@storage$reduction_paths[[name]] <- red_dir

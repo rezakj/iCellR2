@@ -360,6 +360,7 @@ run.knetl <- function(
     mark = src$mark,
     aligned = isTRUE(src$aligned),
     source = src$name,
+    based_on = src$name,
     zoom = as.integer(zoom),
     k = as.integer(k),
     dims = as.integer(dims),
@@ -376,6 +377,7 @@ run.knetl <- function(
     aligned = isTRUE(src$aligned),
     mark = src$mark,
     source = src$name,
+    based_on = src$name,
     n_components = ncol(lay)
   )
   x@storage$reduction_paths[[name]] <- red_dir

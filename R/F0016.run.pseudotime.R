@@ -306,6 +306,7 @@ run.pseudotime <- function(
     mark = src$mark,
     modality = modality,
     reduction = reduction,
+    based_on = reduction,
     dims = as.integer(attr(emb, "dims_used") %||% seq_len(ncol(emb))),
     n_neighbors = n.neighbors,
     n_dcs = n.dcs,

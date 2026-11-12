@@ -12,7 +12,7 @@ gene.plot(
   assay.name = NULL,
   transform = c("auto", "none", "log2p1", "log1p"),
   scale.rows = TRUE,
-  reduction = c("umap", "pca", "cgmap", "cgpca", "cgumap"),
+  reduction = "auto",
   dims = 1:2,
   plot.type = c("scatter", "violin", "boxplot", "barplot"),
   cell.size = 0.2,
@@ -62,8 +62,11 @@ only. Violin, box, and bar keep the transformed expression
 (\code{log2(x+1)} by default) so the axis does not go below zero.
 Ignored when assay is already \code{"scale.data"}.}
 
-\item{reduction}{Reduction for scatter: \code{"umap"}, \code{"pca"},
-\code{"cgmap"}, \code{"cgpca"}, \code{"cgumap"}. Default \code{"umap"}.}
+\item{reduction}{Reduction for scatter. Default \code{"auto"} follows
+\code{active_reduction} / prefers \code{aligned_umap} when present
+(same rule as \code{\link{cluster.plot}}). Explicit:
+\code{"umap"}, \code{"pca"}, \code{"aligned_umap"}, \code{"cgmap"},
+\code{"cgpca"}, \code{"cgumap"}. Ignored for violin / box / bar.}
 
 \item{dims}{Dimensions for scatter (length 2). Default \code{1:2}.}
 
@@ -128,7 +131,7 @@ only (\code{max.cells}); the full matrix is never densified.
 }
 \examples{
 \dontrun{
-gene.plot(obj, gene = "CD3D")                          # main.data (default)
+gene.plot(obj, gene = "CD3D")                          # active / aligned UMAP
 gene.plot(obj, gene = "CD3D", data.type = "raw.data")
 gene.plot(obj, gene = "CD3D", data.type = "imputed.data")
 gene.plot(obj, gene = c("CD3D", "MS4A1"), reduction = "umap")
