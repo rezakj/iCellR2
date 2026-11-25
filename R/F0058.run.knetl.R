@@ -39,7 +39,7 @@
 #'   igraph layout. If \code{FALSE}, keep the scaled layout as KNetL.
 #' @param min_dist,spread Passed to \pkg{uwot} when unpacking with UMAP
 #'   (classic defaults \code{0.01} / \code{1}).
-#' @param n_threads UMAP threads. Default \code{1}.
+#' @param n_threads UMAP threads. Default \code{4}.
 #' @param max.graph.edges Cap on graph edges. Default \code{2e6}.
 #' @param return.graph If \code{TRUE}, return the igraph instead of writing
 #'   a reduction.
@@ -85,7 +85,7 @@ run.knetl <- function(
     min_dist = 0.01,
     spread = 1,
     n_components = 2L,
-    n_threads = 1L,
+    n_threads = 4L,
     max.graph.edges = 2e6,
     condition.by = "condition_id",
     modality = "rna",
