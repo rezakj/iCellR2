@@ -2,17 +2,18 @@
 % Please edit documentation in R/F0058.run.knetl.R
 \name{.ic2_knetl_neighbors}
 \alias{.ic2_knetl_neighbors}
-\title{kNN index (rows = cells, 1-based positions into X). Self excluded.}
+\title{Classic-equivalent KNetL neighbor edges (full dist matrix).}
 \usage{
 .ic2_knetl_neighbors(
   X,
-  k,
+  zoom,
   joint = FALSE,
   dist.method = "euclidean",
   conditions = NULL
 )
 }
 \description{
-kNN index (rows = cells, 1-based positions into X). Self excluded.
+Non-joint: \code{order(D[, i])[2:zoom]} with classic weights \code{D[MyOrd]}.
+Joint: top \code{zoom} per condition including self, same weight form.
 }
 \keyword{internal}

@@ -34,10 +34,11 @@ run.knetl(
 \arguments{
 \item{x}{An \code{iCellR2} object after \code{\link{run.pca}} (or \code{\link{iba}}).}
 
-\item{dist.method}{\code{"euclidean"} (default). Other distances are
-only used for small objects (\code{n <= 5000}).}
+\item{dist.method}{Distance for the classic full matrix
+(\code{stats::dist}). Default \code{"euclidean"}.}
 
-\item{zoom}{Neighbors per cell, classic default \code{300}.}
+\item{zoom}{Neighborhood size, classic default \code{300}
+(non-joint edges are \code{2:zoom}).}
 
 \item{data.type}{Source family: \code{"pca"} (default) or \code{"umap"}.
 Ignored when \code{use} names a reduction.}
@@ -49,36 +50,39 @@ Ignored when \code{use} names a reduction.}
 \item{dims}{Columns of the source embedding. Default \code{1:20}.}
 
 \item{joint}{If \code{TRUE}, take \code{zoom} neighbors inside every
-condition (\code{condition_id}), as in CPCA. Default \code{FALSE}.}
+condition (\code{condition.by}), including self, as in classic CPCA.
+Default \code{FALSE}.}
 
 \item{col.by}{Vertex color when \code{return.graph = TRUE}:
 \code{"clusters"} or \code{"conditions"}.}
 
-\item{my.seed}{RNG seed for the layout.}
+\item{my.seed}{RNG seed for the igraph layout (classic). The nested UMAP
+unpack uses seed \code{0} to match classic \code{run.umap} defaults.}
 
-\item{layout.2d, layout.3d, dim.redux}{Kept for classic calls.
-\code{dim.redux = "umap"} is the default redux. \code{"pca"} runs PCA
-on a 2D igraph layout (small graphs only).}
+\item{layout.2d, layout.3d, dim.redux}{Classic layout / unpack choices.
+\code{dim.redux = "umap"} (default) or \code{"pca"}.}
 
-\item{add.3d}{Store a 3-column KNetL as well as the 2D map.}
+\item{add.3d}{Store a 3-column KNetL from \code{layout.3d} on the same
+graph (classic), independent of the 2D / UMAP unpack.}
 
-\item{do.redux}{If \code{TRUE} (default), embed with UMAP on the KNetL
-neighborhood. If \code{FALSE}, use an igraph layout.}
+\item{do.redux}{If \code{TRUE} (default), UMAP (or PCA) on the scaled
+igraph layout. If \code{FALSE}, keep the scaled layout as KNetL.}
 
 \item{run.iclust}{If \code{TRUE}, Louvain-cluster the KNetL map
 (\code{k = 30}). Default \code{FALSE}.}
 
-\item{return.graph}{If \code{TRUE}, return the igraph (small graphs only)
-instead of writing a reduction.}
+\item{return.graph}{If \code{TRUE}, return the igraph instead of writing
+a reduction.}
 
-\item{min_dist, spread}{Passed to \pkg{uwot} when \code{do.redux = TRUE}.}
+\item{min_dist, spread}{Passed to \pkg{uwot} when unpacking with UMAP
+(classic defaults \code{0.01} / \code{1}).}
 
-\item{n_components}{\code{2} (default). \code{add.3d = TRUE} sets this to 3.}
+\item{n_components}{UMAP components when \code{do.redux = TRUE}.
+Default \code{2}. \code{add.3d} stores a separate 3D igraph layout.}
 
 \item{n_threads}{UMAP threads. Default \code{1}.}
 
-\item{max.graph.edges}{Largest igraph (\code{do.redux = FALSE}) that will
-be built. Default \code{2e6} edges.}
+\item{max.graph.edges}{Cap on graph edges. Default \code{2e6}.}
 
 \item{condition.by}{Condition column for \code{joint = TRUE}.}
 
@@ -91,22 +95,21 @@ Updated \code{iCellR2} with a \code{knetl} (or \code{aligned_knetl})
 reduction, or an igraph if \code{return.graph = TRUE}.
 }
 \description{
-Classic iCellR KNetL: each cell is linked to its \code{zoom} nearest
-neighbors, then the graph is laid out in 2D. The \eqn{n \times n} distance
-matrix is not built. Neighbors come from \pkg{FNN} on an existing
-reduction (\code{aligned_pca} when present, otherwise \code{pca}).
+Classic iCellR KNetL math: build a kNN graph on a source embedding
+(default PCA / \code{aligned_pca}), lay it out with igraph
+(\code{layout_nicely} by default), then optionally unpack that 2D layout
+with UMAP or PCA (\code{do.redux = TRUE}).
 }
 \details{
-The default layout is UMAP on that neighborhood (\code{do.redux = TRUE}),
-which is the fast stand-in for \code{layout_nicely} plus a second UMAP.
-An igraph layout is used only when \code{do.redux = FALSE} and the graph
-is small enough to hold in memory.
+Neighbor sets match classic iCellR: full \eqn{n \times n}
+\code{stats::dist}, then per-cell \code{order(...)[2:zoom]} (non-joint)
+or top \code{zoom} per condition including self (joint). Edge weights
+follow the classic linear-index form \code{D[MyOrd]}.
 
 Embeddings are written to \code{reductions/knetl}, or
 \code{reductions/aligned_knetl} when the source reduction is aligned.
-\code{zoom} is the neighborhood size (classic \code{2:zoom}). Lower zoom
-zooms in. A starting point is about 15 under 1,000 cells, 50-200 around
-a few thousand, and 200-400 above 30,000.
+\code{use} / aligned PCA resolution are iCellR2 API extras; core embedding
+math matches classic.
 }
 \examples{
 \dontrun{
