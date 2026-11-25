@@ -5,19 +5,27 @@
 #' (\code{layout_nicely} by default), then optionally unpack that 2D layout
 #' with UMAP or PCA (\code{do.redux = TRUE}).
 #'
-#' Neighbor sets match classic iCellR: full \eqn{n \times n}
-#' \code{stats::dist}, then per-cell \code{order(...)[2:zoom]} (non-joint)
-#' or top \code{zoom} per condition including self (joint). Edge weights
-#' follow the classic linear-index form \code{D[MyOrd]}.
+#' Neighbors:
+#' \itemize{
+#'   \item \strong{Small \eqn{n}} (\code{n <= max.cells.full.dist}, default
+#'     5000): classic full \eqn{n \times n} \code{stats::dist} with
+#'     \code{order(...)[2:zoom]} and linear-index weights \code{D[MyOrd]}.
+#'   \item \strong{Large \eqn{n}} + Euclidean: chunked \pkg{FNN} /
+#'     \code{get.knnx} (exact Euclidean kNN; no \eqn{n \times n} matrix).
+#'     Neighbor index/distances are streamed to SODA
+#'     \code{graphs/knetl/} to lower peak RAM. Edge weights are true
+#'     Euclidean distances (not the classic \code{D[MyOrd]} quirk).
+#'   \item Non-Euclidean distances above the full-dist threshold are refused.
+#' }
 #'
 #' Embeddings are written to \code{reductions/knetl}, or
 #' \code{reductions/aligned_knetl} when the source reduction is aligned.
 #' \code{use} / aligned PCA resolution are iCellR2 API extras; core embedding
-#' math matches classic.
+#' path matches classic layout then unpack.
 #'
 #' @param x An \code{iCellR2} object after \code{\link{run.pca}} (or \code{\link{iba}}).
-#' @param dist.method Distance for the classic full matrix
-#'   (\code{stats::dist}). Default \code{"euclidean"}.
+#' @param dist.method Distance method. Default \code{"euclidean"}. Full
+#'   \code{stats::dist} is only used when \code{n <= max.cells.full.dist}.
 #' @param zoom Neighborhood size, classic default \code{300}
 #'   (non-joint edges are \code{2:zoom}).
 #' @param data.type Source family: \code{"pca"} (default) or \code{"umap"}.
@@ -41,6 +49,10 @@
 #'   (classic defaults \code{0.01} / \code{1}).
 #' @param n_threads UMAP threads. Default \code{1}.
 #' @param max.graph.edges Cap on graph edges. Default \code{2e6}.
+#' @param max.cells.full.dist Max cells for classic full \code{dist}.
+#'   Default \code{5000}. Above this, Euclidean uses chunked FNN.
+#' @param chunk.size Query cells per FNN chunk when streaming. Default
+#'   \code{25000}.
 #' @param return.graph If \code{TRUE}, return the igraph instead of writing
 #'   a reduction.
 #' @param col.by Vertex color when \code{return.graph = TRUE}:
@@ -87,6 +99,8 @@ run.knetl <- function(
     n_components = 2L,
     n_threads = 1L,
     max.graph.edges = 2e6,
+    max.cells.full.dist = 5000L,
+    chunk.size = 25000L,
     condition.by = "condition_id",
     modality = "rna",
     verbose = TRUE
@@ -104,6 +118,12 @@ run.knetl <- function(
   }
   n_components <- as.integer(n_components)
   if (!n_components %in% c(2L, 3L)) stop("'n_components' must be 2 or 3.")
+  max.cells.full.dist <- as.integer(max.cells.full.dist)
+  if (!is.finite(max.cells.full.dist) || max.cells.full.dist < 3L) {
+    max.cells.full.dist <- 5000L
+  }
+  chunk.size <- as.integer(chunk.size)
+  if (!is.finite(chunk.size) || chunk.size < 1L) chunk.size <- 25000L
 
   family <- if (identical(tolower(data.type), "umap")) "umap" else "pca"
   src <- .ic2_resolve_use(x, modality, family, use)
@@ -133,18 +153,32 @@ run.knetl <- function(
   X <- as.matrix(emb)
   if (any(!is.finite(X))) stop("Source embedding has non-finite values.")
 
+  use_full_dist <- n_cells <= max.cells.full.dist
+  nn_label <- if (use_full_dist) {
+    paste0("classic full ", dist.method, " dist")
+  } else {
+    paste0("chunked FNN (", dist.method, ")")
+  }
   .ic2_step(rep, paste0(
-    "[2/4] Classic kNN via full ", dist.method, " dist   |   ",
-    .ic2_fmt_num(n_cells), " cells"
+    "[2/4] kNN via ", nn_label, "   |   ", .ic2_fmt_num(n_cells), " cells"
   ))
   conditions <- if (isTRUE(joint)) {
     .ic2_iba_conditions(x, cell_ids, condition.by)
   } else {
     NULL
   }
+  graph_dir <- file.path(x@storage$root_dir, "graphs", "knetl")
   nn <- .ic2_knetl_neighbors(
-    X, zoom = zoom, joint = isTRUE(joint),
-    dist.method = dist.method, conditions = conditions
+    X,
+    zoom = zoom,
+    joint = isTRUE(joint),
+    dist.method = dist.method,
+    conditions = conditions,
+    max.cells.full.dist = max.cells.full.dist,
+    chunk.size = chunk.size,
+    soda_graph_dir = graph_dir,
+    cell_ids = cell_ids,
+    verbose = isTRUE(verbose)
   )
 
   .ic2_step(rep, "[3/4] Building kNN graph")
@@ -186,7 +220,8 @@ run.knetl <- function(
 
   x <- .ic2_knetl_store(
     x, modality, lay, out_name, src,
-    zoom = zoom, k = zoom - 1L, dims = dims, joint = isTRUE(joint)
+    zoom = zoom, k = zoom - 1L, dims = dims, joint = isTRUE(joint),
+    neighbor_method = nn$method
   )
 
   if (isTRUE(add.3d)) {
@@ -198,7 +233,8 @@ run.knetl <- function(
     colnames(lay3) <- paste0("V", seq_len(ncol(lay3)))
     x <- .ic2_knetl_store(
       x, modality, lay3, out_3d, src,
-      zoom = zoom, k = zoom - 1L, dims = dims, joint = isTRUE(joint)
+      zoom = zoom, k = zoom - 1L, dims = dims, joint = isTRUE(joint),
+      neighbor_method = nn$method
     )
   }
 
@@ -215,35 +251,89 @@ run.knetl <- function(
     arguments = list(
       zoom = as.integer(zoom), source = src$name, dims = as.integer(dims),
       joint = isTRUE(joint), do.redux = isTRUE(do.redux),
-      dim.redux = dim.redux, layout.2d = layout.2d
+      dim.redux = dim.redux, layout.2d = layout.2d,
+      neighbor_method = nn$method,
+      max.cells.full.dist = as.integer(max.cells.full.dist)
     ),
     outputs = list(reduction = file.path(x@storage$root_dir, "reductions", out_name))
   )
   try(.ic2_soda_write_manifest(x), silent = TRUE)
   .ic2_finish(rep, extra_lines = paste0(
     out_name, "   |   ", .ic2_fmt_num(n_cells), " cells   |   zoom = ", zoom,
+    "   |   neighbors = ", nn$method,
     if (isTRUE(src$aligned)) "   |   Aligned" else ""
   ))
   x
 }
 
 
-#' Classic-equivalent KNetL neighbor edges (full dist matrix).
-#'
-#' Non-joint: \code{order(D[, i])[2:zoom]} with classic weights \code{D[MyOrd]}.
-#' Joint: top \code{zoom} per condition including self, same weight form.
+#' KNetL neighbor edges: full dist (small n) or chunked FNN (large n).
 #'
 #' @keywords internal
 .ic2_knetl_neighbors <- function(
-    X, zoom, joint = FALSE, dist.method = "euclidean", conditions = NULL
+    X,
+    zoom,
+    joint = FALSE,
+    dist.method = "euclidean",
+    conditions = NULL,
+    max.cells.full.dist = 5000L,
+    chunk.size = 25000L,
+    soda_graph_dir = NULL,
+    cell_ids = NULL,
+    verbose = FALSE
 ) {
   X <- as.matrix(X)
+  storage.mode(X) <- "double"
   n <- nrow(X)
   zoom <- as.integer(zoom)
   if (zoom >= n) stop("'zoom' must be < number of cells.")
+  max.cells.full.dist <- as.integer(max.cells.full.dist)
+  if (!is.finite(max.cells.full.dist) || max.cells.full.dist < 3L) {
+    max.cells.full.dist <- 5000L
+  }
 
+  if (n <= max.cells.full.dist) {
+    out <- .ic2_knetl_neighbors_full_dist(
+      X, zoom = zoom, joint = isTRUE(joint),
+      dist.method = dist.method, conditions = conditions
+    )
+    out$method <- "full_dist"
+    return(out)
+  }
+
+  if (!identical(dist.method, "euclidean")) {
+    stop(
+      "dist.method '", dist.method, "' needs a full n×n distance matrix. ",
+      "Use 'euclidean' for large objects, or set max.cells.full.dist >= n (",
+      n, ")."
+    )
+  }
+  if (!requireNamespace("FNN", quietly = TRUE)) {
+    stop("Package 'FNN' is required for large-n run.knetl() neighbor search.")
+  }
+
+  out <- .ic2_knetl_neighbors_fnn(
+    X,
+    zoom = zoom,
+    joint = isTRUE(joint),
+    conditions = conditions,
+    chunk.size = as.integer(chunk.size),
+    soda_graph_dir = soda_graph_dir,
+    cell_ids = cell_ids,
+    verbose = isTRUE(verbose)
+  )
+  out$method <- "fnn_chunked"
+  out
+}
+
+
+#' Classic full-dist KNetL edges (small n only).
+#' @keywords internal
+.ic2_knetl_neighbors_full_dist <- function(
+    X, zoom, joint = FALSE, dist.method = "euclidean", conditions = NULL
+) {
+  n <- nrow(X)
   D <- as.matrix(stats::dist(X, method = dist.method))
-  ## Preserve classic colnames/rownames for joint filtering by id.
   if (is.null(rownames(D))) rownames(D) <- as.character(seq_len(n))
   if (is.null(colnames(D))) colnames(D) <- rownames(D)
   ids <- rownames(D)
@@ -251,7 +341,6 @@ run.knetl <- function(
   if (!isTRUE(joint)) {
     ## Classic: MyOrd <- order(My.distances[, findKNN])[2:cell.num]
     ##          MyDist <- My.distances[MyOrd]   # linear index quirk
-    ##          MyRoot <- rep(findKNN, cell.num - 1)
     from <- integer(n * (zoom - 1L))
     to <- integer(n * (zoom - 1L))
     weight <- numeric(n * (zoom - 1L))
@@ -273,8 +362,6 @@ run.knetl <- function(
   }
   conditions <- as.character(conditions)
   lev <- unique(conditions)
-  ## Classic: for each condition, take top `zoom` (incl. self) among that
-  ## condition's cells in the global distance order.
   edge_list <- vector("list", n)
   for (i in seq_len(n)) {
     CellOrd <- ids[order(D[, i])]
@@ -300,6 +387,127 @@ run.knetl <- function(
     to = as.integer(edges$to),
     weight = as.numeric(edges$weight)
   )
+}
+
+
+#' Chunked FNN KNetL edges (large n); optional SODA knn sidecar.
+#' @keywords internal
+.ic2_knetl_neighbors_fnn <- function(
+    X,
+    zoom,
+    joint = FALSE,
+    conditions = NULL,
+    chunk.size = 25000L,
+    soda_graph_dir = NULL,
+    cell_ids = NULL,
+    verbose = FALSE
+) {
+  n <- nrow(X)
+  k <- as.integer(zoom - 1L)
+  chunk.size <- as.integer(max(1L, chunk.size))
+  if (is.null(cell_ids) || length(cell_ids) != n) {
+    cell_ids <- rownames(X)
+    if (is.null(cell_ids)) cell_ids <- as.character(seq_len(n))
+  }
+
+  if (!isTRUE(joint)) {
+    idx <- matrix(0L, n, k)
+    distm <- matrix(0, n, k)
+    starts <- seq.int(1L, n, by = chunk.size)
+    for (s in starts) {
+      e <- min(s + chunk.size - 1L, n)
+      ## k+1 then drop self (query subset of data includes self hits)
+      kn <- FNN::get.knnx(data = X, query = X[s:e, , drop = FALSE], k = k + 1L)
+      ii <- kn$nn.index
+      dd <- kn$nn.dist
+      rows <- s:e
+      for (r in seq_along(rows)) {
+        hit <- ii[r, ]
+        dhit <- dd[r, ]
+        self <- which(hit == rows[[r]] | dhit <= 0)[1L]
+        if (is.na(self)) {
+          keep <- seq_len(k)
+        } else {
+          keep <- setdiff(seq_len(k + 1L), self)[seq_len(k)]
+        }
+        idx[rows[[r]], ] <- as.integer(hit[keep])
+        distm[rows[[r]], ] <- as.numeric(dhit[keep])
+      }
+    }
+    .ic2_knetl_write_knn_soda(soda_graph_dir, idx, distm, cell_ids, zoom, joint = FALSE)
+    from <- rep(seq_len(n), each = k)
+    to <- as.integer(as.vector(t(idx)))
+    weight <- as.numeric(as.vector(t(distm)))
+    return(list(from = from, to = to, weight = weight, idx = idx, dist = distm))
+  }
+
+  if (is.null(conditions) || length(conditions) != n) {
+    stop("'joint = TRUE' requires a condition label per cell.")
+  }
+  conditions <- as.character(conditions)
+  lev <- unique(conditions)
+  ## Per condition: get.knnx within condition cells (incl. self as first hit).
+  frm <- integer(0)
+  too <- integer(0)
+  ww <- numeric(0)
+  for (j in seq_along(lev)) {
+    sel <- which(conditions == lev[[j]])
+    kk <- min(as.integer(zoom), length(sel))
+    if (kk < 1L) next
+    data <- X[sel, , drop = FALSE]
+    starts <- seq.int(1L, n, by = chunk.size)
+    for (s in starts) {
+      e <- min(s + chunk.size - 1L, n)
+      q <- X[s:e, , drop = FALSE]
+      kn <- FNN::get.knnx(data = data, query = q, k = kk)
+      from_b <- rep(s:e, each = kk)
+      to_b <- as.integer(sel[as.vector(t(kn$nn.index))])
+      w_b <- as.numeric(as.vector(t(kn$nn.dist)))
+      frm <- c(frm, from_b)
+      too <- c(too, to_b)
+      ww <- c(ww, w_b)
+    }
+  }
+  list(from = as.integer(frm), to = as.integer(too), weight = as.numeric(ww))
+}
+
+
+#' Persist knn idx/dist under SODA graphs/knetl/ (audit / lower peak reuse).
+#' @keywords internal
+.ic2_knetl_write_knn_soda <- function(
+    soda_graph_dir, idx, distm, cell_ids, zoom, joint = FALSE
+) {
+  if (is.null(soda_graph_dir) || !nzchar(as.character(soda_graph_dir)[1L])) {
+    return(invisible(NULL))
+  }
+  dir.create(soda_graph_dir, recursive = TRUE, showWarnings = FALSE)
+  knn_path <- file.path(soda_graph_dir, "knn_index.h5")
+  dist_path <- file.path(soda_graph_dir, "knn_dist.h5")
+  tryCatch(
+    {
+      .ic2_h5_write_dense(idx, knn_path, group = "data")
+      .ic2_h5_write_dense(distm, dist_path, group = "data")
+      utils::write.table(
+        data.frame(cell_id = cell_ids, stringsAsFactors = FALSE),
+        file = file.path(soda_graph_dir, "cell_ids.tsv"),
+        sep = "\t", quote = FALSE, row.names = FALSE, col.names = TRUE
+      )
+      .ic2_soda_write_json(
+        list(
+          method = "fnn_chunked",
+          zoom = as.integer(zoom),
+          k = as.integer(ncol(idx)),
+          n_cells = as.integer(nrow(idx)),
+          joint = isTRUE(joint),
+          knn_path = basename(knn_path),
+          dist_path = basename(dist_path)
+        ),
+        file.path(soda_graph_dir, "knetl.json")
+      )
+    },
+    error = function(e) invisible(NULL)
+  )
+  invisible(NULL)
 }
 
 
@@ -402,7 +610,10 @@ run.knetl <- function(
 
 
 #' @keywords internal
-.ic2_knetl_store <- function(x, modality, lay, name, src, zoom, k, dims, joint) {
+.ic2_knetl_store <- function(
+    x, modality, lay, name, src, zoom, k, dims, joint,
+    neighbor_method = "full_dist"
+) {
   root <- x@storage$root_dir
   red_dir <- file.path(root, "reductions", name)
   dir.create(red_dir, recursive = TRUE, showWarnings = FALSE)
@@ -422,6 +633,7 @@ run.knetl <- function(
     n_cells = nrow(lay),
     n_components = ncol(lay),
     pipeline = "classic_layout_then_redux",
+    neighbor_method = as.character(neighbor_method)[1L],
     created = as.character(Sys.time()),
     paths = list(embeddings = emb_path)
   )
