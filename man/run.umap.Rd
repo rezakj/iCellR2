@@ -43,7 +43,7 @@ run.umap(
   pca_center = TRUE,
   pcg_rand = TRUE,
   fast_sgd = FALSE,
-  n_threads = 1,
+  n_threads = 4,
   n_sgd_threads = 0,
   grain_size = 1,
   tmpdir = tempdir(),

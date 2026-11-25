@@ -24,7 +24,7 @@ run.knetl(
   min_dist = 0.01,
   spread = 1,
   n_components = 2L,
-  n_threads = 1L,
+  n_threads = 4L,
   max.graph.edges = 2e+06,
   max.cells.full.dist = 5000L,
   chunk.size = 25000L,
@@ -82,7 +82,7 @@ a reduction.}
 \item{n_components}{UMAP components when \code{do.redux = TRUE}.
 Default \code{2}. \code{add.3d} stores a separate 3D igraph layout.}
 
-\item{n_threads}{UMAP threads. Default \code{1}.}
+\item{n_threads}{UMAP threads. Default \code{4}.}
 
 \item{max.graph.edges}{Cap on graph edges. Default \code{2e6}.}
 
