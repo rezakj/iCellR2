@@ -26,6 +26,8 @@ run.knetl(
   n_components = 2L,
   n_threads = 1L,
   max.graph.edges = 2e+06,
+  max.cells.full.dist = 5000L,
+  chunk.size = 25000L,
   condition.by = "condition_id",
   modality = "rna",
   verbose = TRUE
@@ -34,8 +36,8 @@ run.knetl(
 \arguments{
 \item{x}{An \code{iCellR2} object after \code{\link{run.pca}} (or \code{\link{iba}}).}
 
-\item{dist.method}{Distance for the classic full matrix
-(\code{stats::dist}). Default \code{"euclidean"}.}
+\item{dist.method}{Distance method. Default \code{"euclidean"}. Full
+\code{stats::dist} is only used when \code{n <= max.cells.full.dist}.}
 
 \item{zoom}{Neighborhood size, classic default \code{300}
 (non-joint edges are \code{2:zoom}).}
@@ -84,6 +86,12 @@ Default \code{2}. \code{add.3d} stores a separate 3D igraph layout.}
 
 \item{max.graph.edges}{Cap on graph edges. Default \code{2e6}.}
 
+\item{max.cells.full.dist}{Max cells for classic full \code{dist}.
+Default \code{5000}. Above this, Euclidean uses chunked FNN.}
+
+\item{chunk.size}{Query cells per FNN chunk when streaming. Default
+\code{25000}.}
+
 \item{condition.by}{Condition column for \code{joint = TRUE}.}
 
 \item{modality}{Modality. Default \code{"rna"}.}
@@ -101,15 +109,17 @@ Classic iCellR KNetL math: build a kNN graph on a source embedding
 with UMAP or PCA (\code{do.redux = TRUE}).
 }
 \details{
-Neighbor sets match classic iCellR: full \eqn{n \times n}
-\code{stats::dist}, then per-cell \code{order(...)[2:zoom]} (non-joint)
-or top \code{zoom} per condition including self (joint). Edge weights
-follow the classic linear-index form \code{D[MyOrd]}.
+Neighbors: full \eqn{n \times n} \code{stats::dist} only when
+\code{n <= max.cells.full.dist} (default 5000); otherwise chunked
+\pkg{FNN} Euclidean kNN (no n×n matrix), with optional SODA
+\code{graphs/knetl/} sidecar. Large-n weights are true Euclidean
+distances (not the classic \code{D[MyOrd]} quirk). Layout path when
+\code{do.redux = TRUE} remains classic: igraph layout → scale → UMAP/PCA
+unpack.
 
 Embeddings are written to \code{reductions/knetl}, or
 \code{reductions/aligned_knetl} when the source reduction is aligned.
-\code{use} / aligned PCA resolution are iCellR2 API extras; core embedding
-math matches classic.
+\code{use} / aligned PCA resolution are iCellR2 API extras.
 }
 \examples{
 \dontrun{

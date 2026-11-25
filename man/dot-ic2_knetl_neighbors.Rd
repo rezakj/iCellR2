@@ -2,18 +2,24 @@
 % Please edit documentation in R/F0058.run.knetl.R
 \name{.ic2_knetl_neighbors}
 \alias{.ic2_knetl_neighbors}
-\title{Classic-equivalent KNetL neighbor edges (full dist matrix).}
+\title{KNetL neighbor edges: full dist (small n) or chunked FNN (large n).}
 \usage{
 .ic2_knetl_neighbors(
   X,
   zoom,
   joint = FALSE,
   dist.method = "euclidean",
-  conditions = NULL
+  conditions = NULL,
+  max.cells.full.dist = 5000L,
+  chunk.size = 25000L,
+  soda_graph_dir = NULL,
+  cell_ids = NULL,
+  verbose = FALSE
 )
 }
 \description{
-Non-joint: \code{order(D[, i])[2:zoom]} with classic weights \code{D[MyOrd]}.
-Joint: top \code{zoom} per condition including self, same weight form.
+Small \eqn{n}: classic full dist with \code{order(D[, i])[2:zoom]} and
+weights \code{D[MyOrd]}. Large Euclidean \eqn{n}: chunked \pkg{FNN}
+(true distances; optional SODA \code{graphs/knetl/} sidecar).
 }
 \keyword{internal}
