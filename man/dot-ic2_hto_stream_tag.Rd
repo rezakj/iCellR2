@@ -12,7 +12,7 @@
   prefix,
   tag,
   format,
-  chunk.cells = 2000L,
+  chunk.cells = 4000L,
   verbose = TRUE
 )
 }

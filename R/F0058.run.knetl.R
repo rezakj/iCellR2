@@ -5,7 +5,7 @@
 #' (\code{layout_nicely} by default), then optionally unpack that 2D layout
 #' with UMAP or PCA (\code{do.redux = TRUE}).
 #'
-#' \code{zoom} is honored as-is (e.g. \code{zoom = 400} → \eqn{k \approx 399}
+#' \code{zoom} is honored as-is (e.g. \code{zoom = 400} -> \eqn{k \approx 399}
 #' neighbors). There is no auto-cap, no \code{force.zoom}, and no HNSW / ANN
 #' substitute for classic exact neighbors.
 #'
@@ -26,7 +26,7 @@
 #' via \code{n_threads}, preallocated edge buffers, integer-vertex igraph
 #' construction, SODA knn reuse when n/k match. At atlas scale
 #' (\eqn{n \sim 10^6}, \code{zoom = 400}) \code{layout_nicely} on
-#' \eqn{\sim n\cdot(\mathrm{zoom}-1)} edges remains day-scale — that cost is
+#' \eqn{\sim n\cdot(\mathrm{zoom}-1)} edges remains day-scale -- that cost is
 #' inherent to classic math, not an ANN tradeoff.
 #'
 #' Embeddings are written to \code{reductions/knetl}, or
@@ -83,7 +83,7 @@
 #' @examples
 #' \dontrun{
 #' obj <- run.knetl(obj)                         # auto PCA, zoom 300
-#' obj <- run.knetl(obj, zoom = 400, n_threads = 4L)  # classic math, k≈399
+#' obj <- run.knetl(obj, zoom = 400, n_threads = 4L)  # classic math, k~=399
 #' obj <- run.knetl(obj, use = "pca")
 #' cluster.plot(obj, plot.type = "knetl")
 #' }
@@ -190,7 +190,7 @@ run.knetl <- function(
   rep <- .ic2_banner_start(rep, c(
     paste0("Source: ", src$name, if (isTRUE(src$aligned)) "   |   Aligned" else ""),
     paste0(
-      "zoom = ", zoom, " (k ≈ ", zoom - 1L, ")   |   joint = ", isTRUE(joint),
+      "zoom = ", zoom, " (k \u2248 ", zoom - 1L, ")   |   joint = ", isTRUE(joint),
       "   |   pipeline = ", pipeline
     )
   ))
@@ -229,7 +229,7 @@ run.knetl <- function(
   }
 
   .ic2_step(rep, paste0("[4/4] ", layout.2d, if (isTRUE(do.redux)) {
-    paste0(" → ", dim.redux, " unpack")
+    paste0(" \u2192 ", dim.redux, " unpack")
   } else {
     " (no redux)"
   }))
@@ -358,7 +358,7 @@ run.knetl <- function(
 
   if (!identical(dist.method, "euclidean")) {
     stop(
-      "dist.method '", dist.method, "' needs a full n×n distance matrix. ",
+      "dist.method '", dist.method, "' needs a full n\u00d7n distance matrix. ",
       "Use 'euclidean' for large objects, or set max.cells.full.dist >= n (",
       n, ")."
     )
@@ -638,7 +638,7 @@ run.knetl <- function(
   if (as.integer(meta$n_cells)[1L] != as.integer(n)) return(NULL)
   meta_k <- as.integer(meta$k)[1L]
   if (!is.finite(meta_k) || meta_k < as.integer(k)) return(NULL)
-  ## Only reuse exact FNN / full_dist sidecars — never ANN/HNSW.
+  ## Only reuse exact FNN / full_dist sidecars -- never ANN/HNSW.
   meth <- as.character(meta$method)[1L]
   if (!is.na(meth) && grepl("hnsw|ann|pynn", meth, ignore.case = TRUE)) {
     return(NULL)
@@ -729,7 +729,7 @@ run.knetl <- function(
   from <- as.integer(from[ok])
   to <- as.integer(to[ok])
   weight <- as.numeric(weight[ok])
-  ## Integer edgelist avoids materializing 2×n_edges character cell IDs.
+  ## Integer edgelist avoids materializing 2xn_edges character cell IDs.
   el <- cbind(from, to)
   g <- igraph::graph_from_edgelist(el, directed = FALSE)
   if (igraph::vcount(g) < n_vert) {

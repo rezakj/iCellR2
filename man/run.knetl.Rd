@@ -112,7 +112,7 @@ Classic iCellR KNetL math: build a kNN graph on a source embedding
 with UMAP or PCA (\code{do.redux = TRUE}).
 }
 \details{
-\code{zoom} is honored as-is (e.g. \code{zoom = 400} → \eqn{k \approx 399}
+\code{zoom} is honored as-is (e.g. \code{zoom = 400} -> \eqn{k \approx 399}
 neighbors). There is no auto-cap, no \code{force.zoom}, and no HNSW / ANN
 substitute for classic exact neighbors.
 
@@ -133,7 +133,7 @@ Same-math speedups (do not change the algorithm): parallel chunked FNN
 via \code{n_threads}, preallocated edge buffers, integer-vertex igraph
 construction, SODA knn reuse when n/k match. At atlas scale
 (\eqn{n \sim 10^6}, \code{zoom = 400}) \code{layout_nicely} on
-\eqn{\sim n\cdot(\mathrm{zoom}-1)} edges remains day-scale — that cost is
+\eqn{\sim n\cdot(\mathrm{zoom}-1)} edges remains day-scale -- that cost is
 inherent to classic math, not an ANN tradeoff.
 
 Embeddings are written to \code{reductions/knetl}, or
@@ -142,7 +142,7 @@ Embeddings are written to \code{reductions/knetl}, or
 \examples{
 \dontrun{
 obj <- run.knetl(obj)                         # auto PCA, zoom 300
-obj <- run.knetl(obj, zoom = 400, n_threads = 4L)  # classic math, k≈399
+obj <- run.knetl(obj, zoom = 400, n_threads = 4L)  # classic math, k~=399
 obj <- run.knetl(obj, use = "pca")
 cluster.plot(obj, plot.type = "knetl")
 }
