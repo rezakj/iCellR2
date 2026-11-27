@@ -1,6 +1,6 @@
 #' Plot cells on a dimensionality reduction
 #'
-#' Visualize PCA / UMAP (and future reductions) stored in the SODA archive.
+#' Visualize PCA / UMAP / KNetL (and related reductions) stored in the SODA archive.
 #' For large objects, points are **downsampled** (or drawn as hex bins) so
 #' plotting stays interactive and memory-light  -  embeddings themselves are
 #' never fully densified beyond the plot sample.
@@ -11,9 +11,10 @@
 #'   \code{active_reduction} (e.g. \code{aligned_umap} after \code{iba()} +
 #'   \code{\link{run.umap}}), else prefers \code{aligned_umap} / \code{umap}.
 #'   Explicit choices: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
-#'   \code{"cgpca"} (\code{\link{run.cgpca}}), \code{"cgumap"}
-#'   (\code{\link{run.cgumap}}), \code{"ptumap"} (\code{\link{run.ptumap}}),
-#'   \code{"knetl"}, \code{"tsne"}, or legacy \code{"cgmap"}.
+#'   \code{"aligned_pca"}, \code{"cgpca"} (\code{\link{run.cgpca}}),
+#'   \code{"cgumap"} (\code{\link{run.cgumap}}), \code{"ptumap"}
+#'   (\code{\link{run.ptumap}}), \code{"knetl"}, \code{"aligned_knetl"},
+#'   \code{"tsne"}, \code{"aligned_tsne"}, or legacy \code{"cgmap"}.
 #' @param dims Which dimensions to plot (length 2 or 3). Default \code{1:2}.
 #' @param col.by Color mapping: \code{"clusters"} (\code{cluster_id}),
 #'   \code{"conditions"} (\code{condition_id}), \code{"monochrome"},
@@ -51,6 +52,7 @@
 #' \dontrun{
 #' cluster.plot(obj)                                 # active / aligned UMAP
 #' cluster.plot(obj, plot.type = "umap")             # force unaligned umap
+#' cluster.plot(obj, plot.type = "knetl")            # KNetL map (run.knetl)
 #' cluster.plot(obj, plot.type = "pca", dims = 1:2)
 #' cluster.plot(obj, plot.type = "cgmap")
 #' cluster.plot(obj, plot.type = "cgpca", dims = 1:2)
@@ -88,8 +90,9 @@ cluster.plot <- function(
   .ic2_require_object(x)
   modality <- tolower(modality)
   plot_choices <- c(
-    "auto", "umap", "aligned_umap", "pca", "tsne", "aligned_tsne",
-    "cgmap", "cgpca", "cgumap", "ptumap", "knetl", "aligned_knetl"
+    "auto", "umap", "aligned_umap", "pca", "aligned_pca",
+    "tsne", "aligned_tsne", "cgmap", "cgpca", "cgumap", "ptumap",
+    "knetl", "aligned_knetl"
   )
   pt <- tolower(as.character(plot.type %||% "auto")[1L])
   if (identical(pt, "auto") || !nzchar(pt)) {
@@ -431,7 +434,11 @@ cluster.plot <- function(
     hint <- switch(
       plot.type,
       umap = "run.umap()",
+      aligned_umap = "run.umap() after iba()",
       pca = "run.pca()",
+      aligned_pca = "iba() / run.pca()",
+      knetl = "run.knetl()",
+      aligned_knetl = "run.knetl() after iba()",
       cgmap = "run.cgumap() / run.cgpca()",
       cgpca = "run.cgpca()",
       cgumap = "run.cgumap()",

@@ -2026,7 +2026,8 @@
     return(.ic2_cli_help(
       "Usage:   iCellR2 gene.plot [options]\n\n",
       "Options: -soda PATH -gene A,B,C | -gene.file FILE\n",
-      "         -plot.type scatter|violin -reduction umap|pca|cgumap\n",
+      "         -plot.type scatter|violin\n",
+      "         -reduction umap|pca|knetl|aligned_umap|aligned_knetl|cgumap|...\n",
       "         -out FILE.png -interactive BOOL -out.name PREFIX\n"
     ))
   }

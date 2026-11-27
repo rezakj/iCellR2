@@ -35,9 +35,10 @@ cluster.plot(
 \code{active_reduction} (e.g. \code{aligned_umap} after \code{iba()} +
 \code{\link{run.umap}}), else prefers \code{aligned_umap} / \code{umap}.
 Explicit choices: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
-\code{"cgpca"} (\code{\link{run.cgpca}}), \code{"cgumap"}
-(\code{\link{run.cgumap}}), \code{"ptumap"} (\code{\link{run.ptumap}}),
-\code{"knetl"}, \code{"tsne"}, or legacy \code{"cgmap"}.}
+\code{"aligned_pca"}, \code{"cgpca"} (\code{\link{run.cgpca}}),
+\code{"cgumap"} (\code{\link{run.cgumap}}), \code{"ptumap"}
+(\code{\link{run.ptumap}}), \code{"knetl"}, \code{"aligned_knetl"},
+\code{"tsne"}, \code{"aligned_tsne"}, or legacy \code{"cgmap"}.}
 
 \item{dims}{Which dimensions to plot (length 2 or 3). Default \code{1:2}.}
 
@@ -98,6 +99,7 @@ never fully densified beyond the plot sample.
 \dontrun{
 cluster.plot(obj)                                 # active / aligned UMAP
 cluster.plot(obj, plot.type = "umap")             # force unaligned umap
+cluster.plot(obj, plot.type = "knetl")            # KNetL map (run.knetl)
 cluster.plot(obj, plot.type = "pca", dims = 1:2)
 cluster.plot(obj, plot.type = "cgmap")
 cluster.plot(obj, plot.type = "cgpca", dims = 1:2)

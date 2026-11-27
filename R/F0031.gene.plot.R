@@ -2,7 +2,7 @@
 #'
 #' Slim plotting helper in the spirit of \code{\link{cluster.plot}}:
 #' \itemize{
-#'   \item \code{plot.type = "scatter"}  -  color cells on UMAP/PCA/... by expression
+#'   \item \code{plot.type = "scatter"}  -  color cells on UMAP/PCA/KNetL/... by expression
 #'   \item \code{plot.type = "violin"}  -  violin by \code{cluster_id}
 #'   \item \code{plot.type = "boxplot"}  -  soft violin with a narrow white box
 #'   \item \code{plot.type = "barplot"}  -  mean bars with SD whiskers by cluster
@@ -33,8 +33,10 @@
 #' @param reduction Reduction for scatter. Default \code{"auto"} follows
 #'   \code{active_reduction} / prefers \code{aligned_umap} when present
 #'   (same rule as \code{\link{cluster.plot}}). Explicit:
-#'   \code{"umap"}, \code{"pca"}, \code{"aligned_umap"}, \code{"cgmap"},
-#'   \code{"cgpca"}, \code{"cgumap"}. Ignored for violin / box / bar.
+#'   \code{"umap"}, \code{"aligned_umap"}, \code{"pca"}, \code{"aligned_pca"},
+#'   \code{"knetl"}, \code{"aligned_knetl"}, \code{"cgmap"}, \code{"cgpca"},
+#'   \code{"cgumap"}, \code{"ptumap"}, \code{"tsne"}, \code{"aligned_tsne"}.
+#'   Ignored for violin / box / bar.
 #' @param dims Dimensions for scatter (length 2). Default \code{1:2}.
 #' @param plot.type \code{"scatter"} (default), \code{"violin"},
 #'   \code{"boxplot"} (jitter + violin + box + mean), or \code{"barplot"}
@@ -73,6 +75,7 @@
 #' gene.plot(obj, gene = "CD3D", data.type = "raw.data")
 #' gene.plot(obj, gene = "CD3D", data.type = "imputed.data")
 #' gene.plot(obj, gene = c("CD3D", "MS4A1"), reduction = "umap")
+#' gene.plot(obj, gene = "CD3D", reduction = "knetl")
 #' gene.plot(obj, gene = "CD3D", plot.type = "violin")
 #' gene.plot(obj, gene = "CD3D", plot.type = "boxplot")
 #' gene.plot(obj, gene = "CD3D", plot.type = "barplot")
@@ -143,7 +146,12 @@ gene.plot <- function(
     interactive <- FALSE
   }
 
-  red_choices <- c("auto", "umap", "pca", "aligned_umap", "cgmap", "cgpca", "cgumap")
+  ## Same first-class reductions as cluster.plot (incl. knetl / aligned_*).
+  red_choices <- c(
+    "auto", "umap", "aligned_umap", "pca", "aligned_pca",
+    "tsne", "aligned_tsne", "cgmap", "cgpca", "cgumap", "ptumap",
+    "knetl", "aligned_knetl"
+  )
   red_arg <- tolower(as.character(reduction %||% "auto")[1L])
   if (identical(plot.type, "scatter")) {
     if (identical(red_arg, "auto") || !nzchar(red_arg)) {
