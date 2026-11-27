@@ -28,8 +28,6 @@ run.knetl(
   max.graph.edges = 2e+06,
   max.cells.full.dist = 5000L,
   max.cells.igraph.layout = 25000L,
-  large.n.zoom = 50L,
-  force.zoom = FALSE,
   nn.backend = c("auto", "fnn", "hnsw"),
   chunk.size = 25000L,
   condition.by = "condition_id",
@@ -44,8 +42,8 @@ run.knetl(
 \code{stats::dist} is only used when \code{n <= max.cells.full.dist}.}
 
 \item{zoom}{Neighborhood size, classic default \code{300}
-(non-joint edges are \code{2:zoom}). At large \eqn{n} this is capped
-to \code{large.n.zoom} unless \code{force.zoom = TRUE}.}
+(non-joint edges are \code{2:zoom}). Honored as-is on the large-n
+path (\code{zoom = 400} uses \eqn{k \approx 399} neighbors).}
 
 \item{data.type}{Source family: \code{"pca"} (default) or \code{"umap"}.
 Ignored when \code{use} names a reduction.}
@@ -100,12 +98,6 @@ Default \code{5000}.}
 \item{max.cells.igraph.layout}{Max cells for igraph \code{layout_nicely}.
 Above this, use the large-n UMAP-on-source path. Default \code{25000}.}
 
-\item{large.n.zoom}{Zoom cap when \code{n > max.cells.igraph.layout}
-and \code{force.zoom = FALSE}. Default \code{50}.}
-
-\item{force.zoom}{If \code{TRUE}, keep the requested \code{zoom} at
-large \eqn{n} (still skips igraph layout). Default \code{FALSE}.}
-
 \item{nn.backend}{Neighbor backend: \code{"auto"} (HNSW when large and
 available, else FNN / full dist), \code{"fnn"}, or \code{"hnsw"}.}
 
@@ -135,8 +127,8 @@ igraph \code{layout_nicely} is \eqn{O}(edges) and becomes day-scale at
 large-n path instead uses approximate Euclidean kNN (\pkg{RcppHNSW} when
 available) and embeds with \pkg{uwot} UMAP on the \emph{source} embedding
 using those neighbors — same neighborhood intent, scalable runtime.
-Zoom is auto-capped to \code{large.n.zoom} (default 50) unless
-\code{force.zoom = TRUE}.
+Requested \code{zoom} is honored as-is (e.g. \code{zoom = 400} →
+\eqn{k \approx 399}); there is no auto-cap or \code{force.zoom} flag.
 
 Neighbors:
 \itemize{
@@ -158,9 +150,8 @@ Embeddings are written to \code{reductions/knetl}, or
 obj <- run.knetl(obj)                         # auto PCA, zoom 300
 obj <- run.knetl(obj, zoom = 80, dims = 1:15)
 obj <- run.knetl(obj, use = "pca")            # ignore aligned_pca
-## Atlas-scale: auto large-n path (HNSW + UMAP-on-source, zoom capped)
-obj <- run.knetl(obj, zoom = 400)             # → large.n.zoom=50 unless force.zoom
-obj <- run.knetl(obj, zoom = 100, force.zoom = TRUE)
+## Atlas-scale: HNSW + UMAP-on-source; zoom=400 → k≈399 (no auto-cap)
+obj <- run.knetl(obj, zoom = 400)
 cluster.plot(obj, plot.type = "knetl")
 }
 

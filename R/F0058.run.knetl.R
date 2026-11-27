@@ -11,8 +11,8 @@
 #' large-n path instead uses approximate Euclidean kNN (\pkg{RcppHNSW} when
 #' available) and embeds with \pkg{uwot} UMAP on the \emph{source} embedding
 #' using those neighbors — same neighborhood intent, scalable runtime.
-#' Zoom is auto-capped to \code{large.n.zoom} (default 50) unless
-#' \code{force.zoom = TRUE}.
+#' Requested \code{zoom} is honored as-is (e.g. \code{zoom = 400} →
+#' \eqn{k \approx 399}); there is no auto-cap or \code{force.zoom} flag.
 #'
 #' Neighbors:
 #' \itemize{
@@ -33,8 +33,8 @@
 #' @param dist.method Distance method. Default \code{"euclidean"}. Full
 #'   \code{stats::dist} is only used when \code{n <= max.cells.full.dist}.
 #' @param zoom Neighborhood size, classic default \code{300}
-#'   (non-joint edges are \code{2:zoom}). At large \eqn{n} this is capped
-#'   to \code{large.n.zoom} unless \code{force.zoom = TRUE}.
+#'   (non-joint edges are \code{2:zoom}). Honored as-is on the large-n
+#'   path (\code{zoom = 400} uses \eqn{k \approx 399} neighbors).
 #' @param data.type Source family: \code{"pca"} (default) or \code{"umap"}.
 #'   Ignored when \code{use} names a reduction.
 #' @param use \code{"auto"} (default) prefers \code{aligned_pca} /
@@ -62,10 +62,6 @@
 #'   Default \code{5000}.
 #' @param max.cells.igraph.layout Max cells for igraph \code{layout_nicely}.
 #'   Above this, use the large-n UMAP-on-source path. Default \code{25000}.
-#' @param large.n.zoom Zoom cap when \code{n > max.cells.igraph.layout}
-#'   and \code{force.zoom = FALSE}. Default \code{50}.
-#' @param force.zoom If \code{TRUE}, keep the requested \code{zoom} at
-#'   large \eqn{n} (still skips igraph layout). Default \code{FALSE}.
 #' @param nn.backend Neighbor backend: \code{"auto"} (HNSW when large and
 #'   available, else FNN / full dist), \code{"fnn"}, or \code{"hnsw"}.
 #' @param chunk.size Query cells per FNN chunk when streaming. Default
@@ -91,9 +87,8 @@
 #' obj <- run.knetl(obj)                         # auto PCA, zoom 300
 #' obj <- run.knetl(obj, zoom = 80, dims = 1:15)
 #' obj <- run.knetl(obj, use = "pca")            # ignore aligned_pca
-#' ## Atlas-scale: auto large-n path (HNSW + UMAP-on-source, zoom capped)
-#' obj <- run.knetl(obj, zoom = 400)             # → large.n.zoom=50 unless force.zoom
-#' obj <- run.knetl(obj, zoom = 100, force.zoom = TRUE)
+#' ## Atlas-scale: HNSW + UMAP-on-source; zoom=400 → k≈399 (no auto-cap)
+#' obj <- run.knetl(obj, zoom = 400)
 #' cluster.plot(obj, plot.type = "knetl")
 #' }
 #'
@@ -122,8 +117,6 @@ run.knetl <- function(
     max.graph.edges = 2e6,
     max.cells.full.dist = 5000L,
     max.cells.igraph.layout = 25000L,
-    large.n.zoom = 50L,
-    force.zoom = FALSE,
     nn.backend = c("auto", "fnn", "hnsw"),
     chunk.size = 25000L,
     condition.by = "condition_id",
@@ -152,8 +145,6 @@ run.knetl <- function(
   if (!is.finite(max.cells.igraph.layout) || max.cells.igraph.layout < 3L) {
     max.cells.igraph.layout <- 25000L
   }
-  large.n.zoom <- as.integer(large.n.zoom)
-  if (!is.finite(large.n.zoom) || large.n.zoom < 3L) large.n.zoom <- 50L
   chunk.size <- as.integer(chunk.size)
   if (!is.finite(chunk.size) || chunk.size < 1L) chunk.size <- 25000L
   n_threads <- as.integer(n_threads)
@@ -180,22 +171,16 @@ run.knetl <- function(
   X <- as.matrix(emb)
   if (any(!is.finite(X))) stop("Source embedding has non-finite values.")
 
-  ## Large-n: cap zoom (classic 300/400 → hundreds of millions of edges).
+  ## Large-n: honor zoom as-is; skip igraph densify + layout_nicely.
   zoom_requested <- zoom
   use_large_n <- n_cells > max.cells.igraph.layout && !isTRUE(return.graph)
-  if (use_large_n && !isTRUE(force.zoom) && zoom > large.n.zoom) {
-    if (isTRUE(verbose)) {
-      message(
-        "run.knetl: n = ", .ic2_fmt_num(n_cells),
-        " > max.cells.igraph.layout = ", max.cells.igraph.layout,
-        "; capping zoom ", zoom, " → ", large.n.zoom,
-        " (set force.zoom=TRUE to keep requested zoom; igraph layout still skipped)."
-      )
-    }
-    zoom <- large.n.zoom
-  }
-  if (zoom >= n_cells) {
-    stop("'zoom' (", zoom, ") must be < number of cells (", n_cells, ").")
+  if (use_large_n && isTRUE(verbose)) {
+    message(
+      "run.knetl: n = ", .ic2_fmt_num(n_cells),
+      " > max.cells.igraph.layout = ", max.cells.igraph.layout,
+      "; using HNSW/ANN + UMAP-on-source with zoom = ", zoom,
+      " (k ≈ ", zoom - 1L, "; igraph layout skipped)."
+    )
   }
 
   pipeline <- if (use_large_n) "large_n_umap_on_source" else "classic_layout_then_redux"
@@ -204,7 +189,6 @@ run.knetl <- function(
     paste0("Source: ", src$name, if (isTRUE(src$aligned)) "   |   Aligned" else ""),
     paste0(
       "zoom = ", zoom,
-      if (zoom != zoom_requested) paste0(" (requested ", zoom_requested, ")") else "",
       "   |   joint = ", isTRUE(joint),
       "   |   pipeline = ", pipeline
     )
@@ -233,6 +217,7 @@ run.knetl <- function(
     nn.backend = nn.backend,
     n_threads = n_threads,
     prefer_ann = use_large_n,
+    need_edges = !use_large_n || isTRUE(return.graph),
     verbose = isTRUE(verbose)
   )
 
@@ -361,8 +346,7 @@ run.knetl <- function(
       neighbor_method = nn$method,
       pipeline = pipeline,
       max.cells.full.dist = as.integer(max.cells.full.dist),
-      max.cells.igraph.layout = as.integer(max.cells.igraph.layout),
-      force.zoom = isTRUE(force.zoom)
+      max.cells.igraph.layout = as.integer(max.cells.igraph.layout)
     ),
     outputs = list(reduction = file.path(x@storage$root_dir, "reductions", out_name))
   )
@@ -393,6 +377,7 @@ run.knetl <- function(
     nn.backend = "auto",
     n_threads = 4L,
     prefer_ann = FALSE,
+    need_edges = TRUE,
     verbose = FALSE
 ) {
   X <- as.matrix(X)
@@ -404,10 +389,12 @@ run.knetl <- function(
   if (!is.finite(max.cells.full.dist) || max.cells.full.dist < 3L) {
     max.cells.full.dist <- 5000L
   }
+  need_edges <- isTRUE(need_edges)
 
   ## Try reuse of prior SODA knn sidecar (same n / k).
   reused <- .ic2_knetl_try_reuse_knn(
-    soda_graph_dir, n = n, k = as.integer(zoom - 1L), joint = isTRUE(joint)
+    soda_graph_dir, n = n, k = as.integer(zoom - 1L), joint = isTRUE(joint),
+    need_edges = need_edges
   )
   if (!is.null(reused)) {
     if (isTRUE(verbose)) message("run.knetl: reusing graphs/knetl knn sidecar.")
@@ -442,6 +429,7 @@ run.knetl <- function(
       soda_graph_dir = soda_graph_dir,
       cell_ids = cell_ids,
       n_threads = n_threads,
+      need_edges = need_edges,
       verbose = isTRUE(verbose)
     )
     out$method <- "hnsw"
@@ -470,6 +458,7 @@ run.knetl <- function(
     chunk.size = as.integer(chunk.size),
     soda_graph_dir = soda_graph_dir,
     cell_ids = cell_ids,
+    need_edges = need_edges,
     verbose = isTRUE(verbose)
   )
   out$method <- "fnn_chunked"
@@ -585,6 +574,7 @@ run.knetl <- function(
     soda_graph_dir = NULL,
     cell_ids = NULL,
     n_threads = 4L,
+    need_edges = TRUE,
     verbose = FALSE
 ) {
   if (!requireNamespace("RcppHNSW", quietly = TRUE)) {
@@ -597,16 +587,25 @@ run.knetl <- function(
     if (is.null(cell_ids)) cell_ids <- as.character(seq_len(n))
   }
   ## Include self then drop; ef >= k+1 for recall.
+  ## At atlas k (~400), keep M=16 and a modest ef_construction for speed.
   kk <- k + 1L
   ef <- max(kk, 100L)
+  ef_construction <- if (n > 100000L) 100L else 200L
   if (isTRUE(verbose)) {
-    message("run.knetl: HNSW knn k = ", k, " n_threads = ", n_threads)
+    message(
+      "run.knetl: HNSW knn k = ", k,
+      " n_threads = ", n_threads,
+      " ef = ", ef,
+      " ef_construction = ", ef_construction
+    )
   }
   kn <- RcppHNSW::hnsw_knn(
     X,
     k = kk,
     distance = "euclidean",
-    ef = ef,
+    M = 16L,
+    ef_construction = as.integer(ef_construction),
+    ef = as.integer(ef),
     verbose = FALSE,
     progress = "none",
     n_threads = as.integer(n_threads)
@@ -618,9 +617,15 @@ run.knetl <- function(
     soda_graph_dir, idx, distm, cell_ids, zoom, joint = FALSE,
     method = "hnsw"
   )
-  from <- rep(seq_len(n), each = k)
-  to <- as.integer(as.vector(t(idx)))
-  weight <- as.numeric(as.vector(t(distm)))
+  if (isTRUE(need_edges)) {
+    from <- rep(seq_len(n), each = k)
+    to <- as.integer(as.vector(t(idx)))
+    weight <- as.numeric(as.vector(t(distm)))
+  } else {
+    from <- integer(0)
+    to <- integer(0)
+    weight <- numeric(0)
+  }
   list(from = from, to = to, weight = weight, idx = idx, dist = distm)
 }
 
@@ -635,6 +640,7 @@ run.knetl <- function(
     chunk.size = 25000L,
     soda_graph_dir = NULL,
     cell_ids = NULL,
+    need_edges = TRUE,
     verbose = FALSE
 ) {
   n <- nrow(X)
@@ -670,9 +676,15 @@ run.knetl <- function(
       soda_graph_dir, idx, distm, cell_ids, zoom, joint = FALSE,
       method = "fnn_chunked"
     )
-    from <- rep(seq_len(n), each = k)
-    to <- as.integer(as.vector(t(idx)))
-    weight <- as.numeric(as.vector(t(distm)))
+    if (isTRUE(need_edges)) {
+      from <- rep(seq_len(n), each = k)
+      to <- as.integer(as.vector(t(idx)))
+      weight <- as.numeric(as.vector(t(distm)))
+    } else {
+      from <- integer(0)
+      to <- integer(0)
+      weight <- numeric(0)
+    }
     return(list(from = from, to = to, weight = weight, idx = idx, dist = distm))
   }
 
@@ -709,7 +721,9 @@ run.knetl <- function(
 
 #' Reuse SODA knn sidecar when n/k/joint match.
 #' @keywords internal
-.ic2_knetl_try_reuse_knn <- function(soda_graph_dir, n, k, joint = FALSE) {
+.ic2_knetl_try_reuse_knn <- function(
+    soda_graph_dir, n, k, joint = FALSE, need_edges = TRUE
+) {
   if (is.null(soda_graph_dir) || !nzchar(as.character(soda_graph_dir)[1L])) {
     return(NULL)
   }
@@ -735,9 +749,15 @@ run.knetl <- function(
   idx <- idx[, seq_len(k), drop = FALSE]
   distm <- distm[, seq_len(k), drop = FALSE]
   storage.mode(idx) <- "integer"
-  from <- rep(seq_len(n), each = k)
-  to <- as.integer(as.vector(t(idx)))
-  weight <- as.numeric(as.vector(t(distm)))
+  if (isTRUE(need_edges)) {
+    from <- rep(seq_len(n), each = k)
+    to <- as.integer(as.vector(t(idx)))
+    weight <- as.numeric(as.vector(t(distm)))
+  } else {
+    from <- integer(0)
+    to <- integer(0)
+    weight <- numeric(0)
+  }
   list(from = from, to = to, weight = weight, idx = idx, dist = distm)
 }
 
@@ -893,6 +913,9 @@ run.knetl <- function(
   k <- ncol(idx)
   if (k < 2L) stop("Need at least 2 neighbors for UMAP-on-source.")
   set.seed(0L)
+  ## Parallelize SGD as well as neighbor prep (n_sgd_threads=0 is single-threaded).
+  sgd_threads <- as.integer(n_threads)
+  if (!is.finite(sgd_threads) || sgd_threads < 1L) sgd_threads <- 1L
   uwot::umap(
     X = X,
     n_neighbors = as.integer(k),
@@ -903,7 +926,7 @@ run.knetl <- function(
     scale = FALSE,
     nn_method = list(idx = idx, dist = distm),
     n_threads = as.integer(n_threads),
-    n_sgd_threads = 0L,
+    n_sgd_threads = sgd_threads,
     verbose = isTRUE(getOption("iCellR2.uwot.verbose", FALSE))
   )
 }
