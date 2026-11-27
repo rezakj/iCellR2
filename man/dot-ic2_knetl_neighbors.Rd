@@ -2,7 +2,7 @@
 % Please edit documentation in R/F0058.run.knetl.R
 \name{.ic2_knetl_neighbors}
 \alias{.ic2_knetl_neighbors}
-\title{KNetL neighbor edges: full dist (small n) or chunked FNN (large n).}
+\title{KNetL neighbor edges: full dist / FNN / HNSW.}
 \usage{
 .ic2_knetl_neighbors(
   X,
@@ -14,12 +14,13 @@
   chunk.size = 25000L,
   soda_graph_dir = NULL,
   cell_ids = NULL,
+  nn.backend = "auto",
+  n_threads = 4L,
+  prefer_ann = FALSE,
   verbose = FALSE
 )
 }
 \description{
-Small \eqn{n}: classic full dist with \code{order(D[, i])[2:zoom]} and
-weights \code{D[MyOrd]}. Large Euclidean \eqn{n}: chunked \pkg{FNN}
-(true distances; optional SODA \code{graphs/knetl/} sidecar).
+KNetL neighbor edges: full dist / FNN / HNSW.
 }
 \keyword{internal}

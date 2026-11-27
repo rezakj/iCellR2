@@ -27,6 +27,10 @@ run.knetl(
   n_threads = 4L,
   max.graph.edges = 2e+06,
   max.cells.full.dist = 5000L,
+  max.cells.igraph.layout = 25000L,
+  large.n.zoom = 50L,
+  force.zoom = FALSE,
+  nn.backend = c("auto", "fnn", "hnsw"),
   chunk.size = 25000L,
   condition.by = "condition_id",
   modality = "rna",
@@ -40,7 +44,8 @@ run.knetl(
 \code{stats::dist} is only used when \code{n <= max.cells.full.dist}.}
 
 \item{zoom}{Neighborhood size, classic default \code{300}
-(non-joint edges are \code{2:zoom}).}
+(non-joint edges are \code{2:zoom}). At large \eqn{n} this is capped
+to \code{large.n.zoom} unless \code{force.zoom = TRUE}.}
 
 \item{data.type}{Source family: \code{"pca"} (default) or \code{"umap"}.
 Ignored when \code{use} names a reduction.}
@@ -59,35 +64,50 @@ Default \code{FALSE}.}
 \code{"clusters"} or \code{"conditions"}.}
 
 \item{my.seed}{RNG seed for the igraph layout (classic). The nested UMAP
-unpack uses seed \code{0} to match classic \code{run.umap} defaults.}
+unpack uses seed \code{0} to match classic \code{run.umap} defaults.
+Large-n UMAP-on-source also uses seed \code{0}.}
 
 \item{layout.2d, layout.3d, dim.redux}{Classic layout / unpack choices.
 \code{dim.redux = "umap"} (default) or \code{"pca"}.}
 
-\item{add.3d}{Store a 3-column KNetL from \code{layout.3d} on the same
-graph (classic), independent of the 2D / UMAP unpack.}
+\item{add.3d}{Store a 3-column KNetL. Classic: \code{layout.3d} on the
+same graph. Large-n: 3D UMAP-on-source.}
 
-\item{do.redux}{If \code{TRUE} (default), UMAP (or PCA) on the scaled
-igraph layout. If \code{FALSE}, keep the scaled layout as KNetL.}
+\item{do.redux}{If \code{TRUE} (default), classic path UMAP/PCA-unpacks
+the scaled igraph layout. Large-n path always embeds with UMAP on
+source (this flag is recorded but does not re-introduce igraph).}
 
 \item{run.iclust}{If \code{TRUE}, Louvain-cluster the KNetL map
 (\code{k = 30}). Default \code{FALSE}.}
 
 \item{return.graph}{If \code{TRUE}, return the igraph instead of writing
-a reduction.}
+a reduction (forces classic graph build; may refuse if edges exceed
+\code{max.graph.edges}).}
 
-\item{min_dist, spread}{Passed to \pkg{uwot} when unpacking with UMAP
-(classic defaults \code{0.01} / \code{1}).}
+\item{min_dist, spread}{Passed to \pkg{uwot}.}
 
-\item{n_components}{UMAP components when \code{do.redux = TRUE}.
-Default \code{2}. \code{add.3d} stores a separate 3D igraph layout.}
+\item{n_components}{UMAP components when \code{do.redux = TRUE} (classic)
+or for the large-n UMAP-on-source path. Default \code{2}.}
 
-\item{n_threads}{UMAP threads. Default \code{4}.}
+\item{n_threads}{Neighbor search / UMAP threads. Default \code{4}.}
 
-\item{max.graph.edges}{Cap on graph edges. Default \code{2e6}.}
+\item{max.graph.edges}{Cap on graph edges (classic / \code{return.graph}).
+Default \code{2e6}.}
 
 \item{max.cells.full.dist}{Max cells for classic full \code{dist}.
-Default \code{5000}. Above this, Euclidean uses chunked FNN.}
+Default \code{5000}.}
+
+\item{max.cells.igraph.layout}{Max cells for igraph \code{layout_nicely}.
+Above this, use the large-n UMAP-on-source path. Default \code{25000}.}
+
+\item{large.n.zoom}{Zoom cap when \code{n > max.cells.igraph.layout}
+and \code{force.zoom = FALSE}. Default \code{50}.}
+
+\item{force.zoom}{If \code{TRUE}, keep the requested \code{zoom} at
+large \eqn{n} (still skips igraph layout). Default \code{FALSE}.}
+
+\item{nn.backend}{Neighbor backend: \code{"auto"} (HNSW when large and
+available, else FNN / full dist), \code{"fnn"}, or \code{"hnsw"}.}
 
 \item{chunk.size}{Query cells per FNN chunk when streaming. Default
 \code{25000}.}
@@ -103,29 +123,44 @@ Updated \code{iCellR2} with a \code{knetl} (or \code{aligned_knetl})
 reduction, or an igraph if \code{return.graph = TRUE}.
 }
 \description{
-Classic iCellR KNetL math: build a kNN graph on a source embedding
-(default PCA / \code{aligned_pca}), lay it out with igraph
+Classic iCellR KNetL math for small/medium \eqn{n}: build a kNN graph on a
+source embedding (default PCA / \code{aligned_pca}), lay it out with igraph
 (\code{layout_nicely} by default), then optionally unpack that 2D layout
 with UMAP or PCA (\code{do.redux = TRUE}).
 }
 \details{
-Neighbors: full \eqn{n \times n} \code{stats::dist} only when
-\code{n <= max.cells.full.dist} (default 5000); otherwise chunked
-\pkg{FNN} Euclidean kNN (no n×n matrix), with optional SODA
-\code{graphs/knetl/} sidecar. Large-n weights are true Euclidean
-distances (not the classic \code{D[MyOrd]} quirk). Layout path when
-\code{do.redux = TRUE} remains classic: igraph layout → scale → UMAP/PCA
-unpack.
+\strong{Large \eqn{n}} (default when \code{n > max.cells.igraph.layout}):
+igraph \code{layout_nicely} is \eqn{O}(edges) and becomes day-scale at
+~1M cells with classic \code{zoom} (hundreds of millions of edges). The
+large-n path instead uses approximate Euclidean kNN (\pkg{RcppHNSW} when
+available) and embeds with \pkg{uwot} UMAP on the \emph{source} embedding
+using those neighbors — same neighborhood intent, scalable runtime.
+Zoom is auto-capped to \code{large.n.zoom} (default 50) unless
+\code{force.zoom = TRUE}.
+
+Neighbors:
+\itemize{
+\item \strong{Small \eqn{n}} (\code{n <= max.cells.full.dist}, default
+5000): classic full \eqn{n \times n} \code{stats::dist} with
+\code{order(...)[2:zoom]} and linear-index weights \code{D[MyOrd]}.
+\item \strong{Medium \eqn{n}} + Euclidean: chunked \pkg{FNN} /
+\code{get.knnx} (exact Euclidean kNN; no \eqn{n \times n} matrix).
+\item \strong{Large \eqn{n}} + Euclidean: \pkg{RcppHNSW} ANN (fallback:
+chunked FNN). Optional SODA sidecar \code{graphs/knetl/}.
+\item Non-Euclidean distances above the full-dist threshold are refused.
+}
 
 Embeddings are written to \code{reductions/knetl}, or
 \code{reductions/aligned_knetl} when the source reduction is aligned.
-\code{use} / aligned PCA resolution are iCellR2 API extras.
 }
 \examples{
 \dontrun{
 obj <- run.knetl(obj)                         # auto PCA, zoom 300
 obj <- run.knetl(obj, zoom = 80, dims = 1:15)
 obj <- run.knetl(obj, use = "pca")            # ignore aligned_pca
+## Atlas-scale: auto large-n path (HNSW + UMAP-on-source, zoom capped)
+obj <- run.knetl(obj, zoom = 400)             # → large.n.zoom=50 unless force.zoom
+obj <- run.knetl(obj, zoom = 100, force.zoom = TRUE)
 cluster.plot(obj, plot.type = "knetl")
 }
 
