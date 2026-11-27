@@ -2,7 +2,7 @@
 % Please edit documentation in R/F0058.run.knetl.R
 \name{.ic2_knetl_neighbors_fnn}
 \alias{.ic2_knetl_neighbors_fnn}
-\title{Chunked FNN KNetL edges (large n); optional SODA knn sidecar.}
+\title{Chunked exact FNN KNetL edges; optional SODA knn sidecar; parallel chunks.}
 \usage{
 .ic2_knetl_neighbors_fnn(
   X,
@@ -12,10 +12,11 @@
   chunk.size = 25000L,
   soda_graph_dir = NULL,
   cell_ids = NULL,
+  n_threads = 4L,
   verbose = FALSE
 )
 }
 \description{
-Chunked FNN KNetL edges (large n); optional SODA knn sidecar.
+Chunked exact FNN KNetL edges; optional SODA knn sidecar; parallel chunks.
 }
 \keyword{internal}

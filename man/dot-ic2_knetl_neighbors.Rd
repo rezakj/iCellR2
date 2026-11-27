@@ -2,7 +2,7 @@
 % Please edit documentation in R/F0058.run.knetl.R
 \name{.ic2_knetl_neighbors}
 \alias{.ic2_knetl_neighbors}
-\title{KNetL neighbor edges: full dist / FNN / HNSW.}
+\title{KNetL neighbor edges: full dist (small n) or chunked exact FNN (large n).}
 \usage{
 .ic2_knetl_neighbors(
   X,
@@ -14,13 +14,11 @@
   chunk.size = 25000L,
   soda_graph_dir = NULL,
   cell_ids = NULL,
-  nn.backend = "auto",
   n_threads = 4L,
-  prefer_ann = FALSE,
   verbose = FALSE
 )
 }
 \description{
-KNetL neighbor edges: full dist / FNN / HNSW.
+KNetL neighbor edges: full dist (small n) or chunked exact FNN (large n).
 }
 \keyword{internal}

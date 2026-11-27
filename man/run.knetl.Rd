@@ -25,10 +25,8 @@ run.knetl(
   spread = 1,
   n_components = 2L,
   n_threads = 4L,
-  max.graph.edges = 2e+06,
+  max.graph.edges = Inf,
   max.cells.full.dist = 5000L,
-  max.cells.igraph.layout = 25000L,
-  nn.backend = c("auto", "fnn", "hnsw"),
   chunk.size = 25000L,
   condition.by = "condition_id",
   modality = "rna",
@@ -42,8 +40,8 @@ run.knetl(
 \code{stats::dist} is only used when \code{n <= max.cells.full.dist}.}
 
 \item{zoom}{Neighborhood size, classic default \code{300}
-(non-joint edges are \code{2:zoom}). Honored as-is on the large-n
-path (\code{zoom = 400} uses \eqn{k \approx 399} neighbors).}
+(non-joint edges are \code{2:zoom}). Honored as-is
+(\code{zoom = 400} uses \eqn{k \approx 399}).}
 
 \item{data.type}{Source family: \code{"pca"} (default) or \code{"umap"}.
 Ignored when \code{use} names a reduction.}
@@ -62,44 +60,37 @@ Default \code{FALSE}.}
 \code{"clusters"} or \code{"conditions"}.}
 
 \item{my.seed}{RNG seed for the igraph layout (classic). The nested UMAP
-unpack uses seed \code{0} to match classic \code{run.umap} defaults.
-Large-n UMAP-on-source also uses seed \code{0}.}
+unpack uses seed \code{0} to match classic \code{run.umap} defaults.}
 
 \item{layout.2d, layout.3d, dim.redux}{Classic layout / unpack choices.
 \code{dim.redux = "umap"} (default) or \code{"pca"}.}
 
-\item{add.3d}{Store a 3-column KNetL. Classic: \code{layout.3d} on the
-same graph. Large-n: 3D UMAP-on-source.}
+\item{add.3d}{Store a 3-column KNetL from \code{layout.3d} on the same
+graph (classic), independent of the 2D / UMAP unpack.}
 
-\item{do.redux}{If \code{TRUE} (default), classic path UMAP/PCA-unpacks
-the scaled igraph layout. Large-n path always embeds with UMAP on
-source (this flag is recorded but does not re-introduce igraph).}
+\item{do.redux}{If \code{TRUE} (default), UMAP (or PCA) on the scaled
+igraph layout. If \code{FALSE}, keep the scaled layout as KNetL.}
 
 \item{run.iclust}{If \code{TRUE}, Louvain-cluster the KNetL map
 (\code{k = 30}). Default \code{FALSE}.}
 
 \item{return.graph}{If \code{TRUE}, return the igraph instead of writing
-a reduction (forces classic graph build; may refuse if edges exceed
-\code{max.graph.edges}).}
+a reduction.}
 
-\item{min_dist, spread}{Passed to \pkg{uwot}.}
+\item{min_dist, spread}{Passed to \pkg{uwot} when unpacking with UMAP
+(classic defaults \code{0.01} / \code{1}).}
 
-\item{n_components}{UMAP components when \code{do.redux = TRUE} (classic)
-or for the large-n UMAP-on-source path. Default \code{2}.}
+\item{n_components}{UMAP components when \code{do.redux = TRUE}.
+Default \code{2}. \code{add.3d} stores a separate 3D igraph layout.}
 
-\item{n_threads}{Neighbor search / UMAP threads. Default \code{4}.}
+\item{n_threads}{Threads for chunked FNN (parallel query chunks) and
+UMAP unpack. Default \code{4}.}
 
-\item{max.graph.edges}{Cap on graph edges (classic / \code{return.graph}).
-Default \code{2e6}.}
+\item{max.graph.edges}{Cap on graph edges. Default \code{Inf} (classic
+has no refuse). A warning is issued when edges exceed \code{2e6}.}
 
 \item{max.cells.full.dist}{Max cells for classic full \code{dist}.
-Default \code{5000}.}
-
-\item{max.cells.igraph.layout}{Max cells for igraph \code{layout_nicely}.
-Above this, use the large-n UMAP-on-source path. Default \code{25000}.}
-
-\item{nn.backend}{Neighbor backend: \code{"auto"} (HNSW when large and
-available, else FNN / full dist), \code{"fnn"}, or \code{"hnsw"}.}
+Default \code{5000}. Above this, Euclidean uses chunked exact FNN.}
 
 \item{chunk.size}{Query cells per FNN chunk when streaming. Default
 \code{25000}.}
@@ -115,32 +106,35 @@ Updated \code{iCellR2} with a \code{knetl} (or \code{aligned_knetl})
 reduction, or an igraph if \code{return.graph = TRUE}.
 }
 \description{
-Classic iCellR KNetL math for small/medium \eqn{n}: build a kNN graph on a
-source embedding (default PCA / \code{aligned_pca}), lay it out with igraph
+Classic iCellR KNetL math: build a kNN graph on a source embedding
+(default PCA / \code{aligned_pca}), lay it out with igraph
 (\code{layout_nicely} by default), then optionally unpack that 2D layout
 with UMAP or PCA (\code{do.redux = TRUE}).
 }
 \details{
-\strong{Large \eqn{n}} (default when \code{n > max.cells.igraph.layout}):
-igraph \code{layout_nicely} is \eqn{O}(edges) and becomes day-scale at
-~1M cells with classic \code{zoom} (hundreds of millions of edges). The
-large-n path instead uses approximate Euclidean kNN (\pkg{RcppHNSW} when
-available) and embeds with \pkg{uwot} UMAP on the \emph{source} embedding
-using those neighbors — same neighborhood intent, scalable runtime.
-Requested \code{zoom} is honored as-is (e.g. \code{zoom = 400} →
-\eqn{k \approx 399}); there is no auto-cap or \code{force.zoom} flag.
+\code{zoom} is honored as-is (e.g. \code{zoom = 400} → \eqn{k \approx 399}
+neighbors). There is no auto-cap, no \code{force.zoom}, and no HNSW / ANN
+substitute for classic exact neighbors.
 
 Neighbors:
 \itemize{
 \item \strong{Small \eqn{n}} (\code{n <= max.cells.full.dist}, default
 5000): classic full \eqn{n \times n} \code{stats::dist} with
 \code{order(...)[2:zoom]} and linear-index weights \code{D[MyOrd]}.
-\item \strong{Medium \eqn{n}} + Euclidean: chunked \pkg{FNN} /
+\item \strong{Larger \eqn{n}} + Euclidean: chunked \pkg{FNN}
 \code{get.knnx} (exact Euclidean kNN; no \eqn{n \times n} matrix).
-\item \strong{Large \eqn{n}} + Euclidean: \pkg{RcppHNSW} ANN (fallback:
-chunked FNN). Optional SODA sidecar \code{graphs/knetl/}.
+Neighbor index/distances may be streamed to SODA
+\code{graphs/knetl/}. Edge weights are true Euclidean distances
+(not the classic \code{D[MyOrd]} quirk).
 \item Non-Euclidean distances above the full-dist threshold are refused.
 }
+
+Same-math speedups (do not change the algorithm): parallel chunked FNN
+via \code{n_threads}, preallocated edge buffers, integer-vertex igraph
+construction, SODA knn reuse when n/k match. At atlas scale
+(\eqn{n \sim 10^6}, \code{zoom = 400}) \code{layout_nicely} on
+\eqn{\sim n\cdot(\mathrm{zoom}-1)} edges remains day-scale — that cost is
+inherent to classic math, not an ANN tradeoff.
 
 Embeddings are written to \code{reductions/knetl}, or
 \code{reductions/aligned_knetl} when the source reduction is aligned.
@@ -148,10 +142,8 @@ Embeddings are written to \code{reductions/knetl}, or
 \examples{
 \dontrun{
 obj <- run.knetl(obj)                         # auto PCA, zoom 300
-obj <- run.knetl(obj, zoom = 80, dims = 1:15)
-obj <- run.knetl(obj, use = "pca")            # ignore aligned_pca
-## Atlas-scale: HNSW + UMAP-on-source; zoom=400 → k≈399 (no auto-cap)
-obj <- run.knetl(obj, zoom = 400)
+obj <- run.knetl(obj, zoom = 400, n_threads = 4L)  # classic math, k≈399
+obj <- run.knetl(obj, use = "pca")
 cluster.plot(obj, plot.type = "knetl")
 }
 

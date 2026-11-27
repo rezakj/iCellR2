@@ -4,7 +4,13 @@
 \alias{.ic2_knetl_try_reuse_knn}
 \title{Reuse SODA knn sidecar when n/k/joint match.}
 \usage{
-.ic2_knetl_try_reuse_knn(soda_graph_dir, n, k, joint = FALSE)
+.ic2_knetl_try_reuse_knn(
+  soda_graph_dir,
+  n,
+  k,
+  joint = FALSE,
+  need_edges = TRUE
+)
 }
 \description{
 Reuse SODA knn sidecar when n/k/joint match.
