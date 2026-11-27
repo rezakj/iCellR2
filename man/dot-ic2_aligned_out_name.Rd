@@ -2,11 +2,11 @@
 % Please edit documentation in R/F0059.iba.R
 \name{.ic2_aligned_out_name}
 \alias{.ic2_aligned_out_name}
-\title{Output reduction name. Aligned inputs are stored as aligned_\if{html}{\out{<base>}}.}
+\title{Output reduction name; aligned inputs are stored as \code{aligned_} plus base}
 \usage{
 .ic2_aligned_out_name(base, aligned)
 }
 \description{
-Output reduction name. Aligned inputs are stored as aligned_\if{html}{\out{<base>}}.
+Output reduction name; aligned inputs are stored as \code{aligned_} plus base
 }
 \keyword{internal}

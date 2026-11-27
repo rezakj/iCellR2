@@ -7,11 +7,8 @@
 .ic2_default_scatter_reduction(
   x,
   modality = "rna",
-  allowed = c(
-    "aligned_umap", "umap", "aligned_knetl", "knetl",
-    "aligned_tsne", "tsne", "cgumap", "ptumap", "cgmap",
-    "aligned_pca", "pca", "cgpca"
-  )
+  allowed = c("aligned_umap", "umap", "aligned_knetl", "knetl", "aligned_tsne", "tsne",
+    "cgumap", "ptumap", "cgmap", "aligned_pca", "pca", "cgpca")
 )
 }
 \description{

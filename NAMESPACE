@@ -8,3 +8,4 @@ export(stats.plot)
 export(qc.dashboard)
 
 S3method(print, pseudotime_arrows_both)
+S3method(merge, peaks)

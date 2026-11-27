@@ -46,7 +46,14 @@ condition). \code{normalize.ncell = FALSE} plots the raw counts.
 \dontrun{
 clust.cond.info(obj, plot.type = "pie", normalize.ncell = TRUE,
                 my.out.put = "plot", normalize.by = "percentage")
+clust.cond.info(obj, plot.type = "bar", normalize.ncell = TRUE,
+                my.out.put = "plot", normalize.by = "percentage")
+clust.cond.info(obj, plot.type = "pie.cond", normalize.ncell = TRUE,
+                my.out.put = "plot", normalize.by = "percentage")
+clust.cond.info(obj, plot.type = "bar.cond", normalize.ncell = TRUE,
+                my.out.put = "plot", normalize.by = "percentage")
 obj <- clust.cond.info(obj)
 head(obj@my.freq)
 }
+
 }

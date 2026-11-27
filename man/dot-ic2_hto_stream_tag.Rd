@@ -17,6 +17,7 @@
 )
 }
 \description{
-Stream selected cells from assay handles into one 10x directory or HDF5.
+Single-pass read: accumulate remapped CSC pieces, then one bulk write.
+Avoids the old nnz double-read and per-column HDF5 hyperslab writes.
 }
 \keyword{internal}

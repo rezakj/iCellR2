@@ -388,7 +388,7 @@ iba <- function(
 }
 
 
-#' Pick aligned_<family> when it exists, otherwise <family>.
+#' Pick the aligned_* family reduction when it exists, otherwise the family name
 #'
 #' \code{use = "auto"} (default) prefers \code{aligned_pca} / \code{aligned_umap}.
 #' \code{use = "pca"} or \code{use = "reductions/pca"} forces the original.
@@ -439,7 +439,7 @@ iba <- function(
 }
 
 
-#' Output reduction name. Aligned inputs are stored as aligned_<base>.
+#' Output reduction name; aligned inputs are stored as \code{aligned_} plus base
 #' @keywords internal
 .ic2_aligned_out_name <- function(base, aligned) {
   base <- as.character(base)[1L]

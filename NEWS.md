@@ -1,3 +1,12 @@
+# iCellR2 2.0.13
+
+* CRAN pretest NOTES: register `merge.peaks` as an S3 `merge` method with a
+  matching signature; rewrite Rd titles that used raw `<...>`; keep
+  `License: GPL-3 + file LICENSE` but replace the full GPL text with a short
+  YEAR/COPYRIGHT HOLDER file; drop the dead iCellPy GitHub URL from README;
+  fix `\keyword` noise on an internal SODA helper; remove stray `.R` copies
+  from `man/`; drop unused `LazyData`.
+
 # iCellR2 2.0.12
 
 * CRAN readiness: Non-ASCII cleared in R sources, `License: GPL-3 + file LICENSE`,

@@ -7,16 +7,6 @@
 .ic2_soda_console_html(txt)
 }
 \description{
-Capture iCellR2 show() text for SODA index.html
+HTML-escape console show() text; keep box-drawing / checks as entities.
 }
-\keyword{/}
-\keyword{HTML-escape}
-\keyword{as}
-\keyword{box-drawing}
-\keyword{checks}
-\keyword{console}
-\keyword{entities}
 \keyword{internal}
-\keyword{keep}
-\keyword{show()}
-\keyword{text;}

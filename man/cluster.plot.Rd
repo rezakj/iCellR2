@@ -90,7 +90,7 @@ A \code{ggplot} when \code{interactive = FALSE}. When
 \code{interactive = TRUE}, invisibly the HTML file path.
 }
 \description{
-Visualize PCA / UMAP (and future reductions) stored in the SODA archive.
+Visualize PCA / UMAP / KNetL (and related reductions) stored in the SODA archive.
 For large objects, points are \strong{downsampled} (or drawn as hex bins) so
 plotting stays interactive and memory-light  -  embeddings themselves are
 never fully densified beyond the plot sample.

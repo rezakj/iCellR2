@@ -4,7 +4,7 @@ Tools for large-scale single-cell and spatial omics analysis in R. Built around 
 
 Supports scRNA-seq, scATAC-seq, multiome, scVDJ-seq, CITE-seq/ADT, Visium, Xenium, and related modalities — import, QC, filtering, normalization, dimensionality reduction, clustering, markers, batch correction, annotation, pseudotime, and multimodal integration.
 
-Python companion: **[iCellPy](https://github.com/rezakj/iCellPy)** (same SODA layout; mix R and Python on one archive).
+Python companion **iCellPy** shares the same SODA layout (mix R and Python on one archive).
 
 ## Install
 
@@ -49,7 +49,7 @@ cluster.plot(obj)
 
 ## License
 
-GPL-3 — see [LICENSE](LICENSE).
+GPL-3 — see [LICENSE](LICENSE) or https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ## Links
 

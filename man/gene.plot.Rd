@@ -74,7 +74,8 @@ Ignored for violin / box / bar.}
 
 \item{plot.type}{\code{"scatter"} (default), \code{"violin"},
 \code{"boxplot"} (jitter + violin + box + mean), or \code{"barplot"}
-(mean +/- SD whiskers). Aliases: \code{"box"}, \code{"bar"}.}
+(mean +/- SD whiskers). Aliases: \code{"box"}, \code{"bar"}.
+Heatmap-style plots are separate helpers and are unchanged.}
 
 \item{cell.size}{Point size (scatter / boxplot jitter). Default \code{0.2}
 for scatter; boxplot jitter uses the same argument (try \code{0.4}).}
@@ -125,7 +126,7 @@ Slim plotting helper in the spirit of \code{\link{cluster.plot}}:
 \itemize{
 \item \code{plot.type = "scatter"}  -  color cells on UMAP/PCA/KNetL/... by expression
 \item \code{plot.type = "violin"}  -  violin by \code{cluster_id}
-\item \code{plot.type = "boxplot"}  -  jitter + violin + box (classic style)
+\item \code{plot.type = "boxplot"}  -  soft violin with a narrow white box
 \item \code{plot.type = "barplot"}  -  mean bars with SD whiskers by cluster
 }
 Genes are streamed from the on-disk assay for the plotted cell sample

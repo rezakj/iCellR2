@@ -1383,8 +1383,8 @@ NULL
 }
 
 #' Capture iCellR2 show() text for SODA index.html
-#' @keywords internal
-#' HTML-escape console show() text; keep box-drawing / checks as entities
+#'
+#' HTML-escape console show() text; keep box-drawing / checks as entities.
 #' @keywords internal
 .ic2_soda_console_html <- function(txt) {
   x <- paste(as.character(txt %||% ""), collapse = "\n")

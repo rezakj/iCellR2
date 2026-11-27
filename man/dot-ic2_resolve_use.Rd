@@ -2,7 +2,7 @@
 % Please edit documentation in R/F0059.iba.R
 \name{.ic2_resolve_use}
 \alias{.ic2_resolve_use}
-\title{Pick aligned_\if{html}{\out{<family>}} when it exists, otherwise \if{html}{\out{<family>}}.}
+\title{Pick the aligned_* family reduction when it exists, otherwise the family name}
 \usage{
 .ic2_resolve_use(x, modality = "rna", family = c("pca", "umap"), use = "auto")
 }

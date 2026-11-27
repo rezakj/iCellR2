@@ -4,12 +4,16 @@
 \alias{merge.peaks}
 \title{Merge peaks from several samples into one shared set}
 \usage{
-\method{merge}{peaks}(peaks, gap = 0L, min.width = 1L)
+\method{merge}{peaks}(x, y = NULL, ..., gap = 0L, min.width = 1L)
 }
 \arguments{
-\item{peaks}{A character vector of peak ids or BED paths; a named list of
+\item{x}{A character vector of peak ids or BED paths; a named list of
 those (names are sample ids); or a data.frame with chromosome, start,
 and end columns and an optional sample column.}
+
+\item{y}{Unused; present so this matches the S3 generic \code{merge(x, y, ...)}.}
+
+\item{...}{Unused.}
 
 \item{gap}{Extra bases, beyond a shared edge, that still count as one
 peak. Default \code{0}: overlapping or book-ended peaks merge

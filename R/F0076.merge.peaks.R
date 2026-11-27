@@ -11,9 +11,11 @@
 #' uses. This function does not read fragment files and does not build a
 #' matrix.
 #'
-#' @param peaks A character vector of peak ids or BED paths; a named list of
+#' @param x A character vector of peak ids or BED paths; a named list of
 #'   those (names are sample ids); or a data.frame with chromosome, start,
 #'   and end columns and an optional sample column.
+#' @param y Unused; present so this matches the S3 generic \code{merge(x, y, ...)}.
+#' @param ... Unused.
 #' @param gap Extra bases, beyond a shared edge, that still count as one
 #'   peak. Default \code{0}: overlapping or book-ended peaks merge
 #'   (\code{chr1:1-10} with \code{chr1:11-20}). Use \code{-1} to merge only
@@ -34,13 +36,13 @@
 #' }
 #'
 #' @export
-merge.peaks <- function(peaks, gap = 0L, min.width = 1L) {
+merge.peaks <- function(x, y = NULL, ..., gap = 0L, min.width = 1L) {
   gap <- as.integer(gap)[1L]
   min.width <- as.integer(min.width)[1L]
   if (is.na(gap)) stop("'gap' must be an integer.")
   if (is.na(min.width) || min.width < 1L) stop("'min.width' must be a positive integer.")
 
-  raw <- .ic2_peaks_collect(peaks)
+  raw <- .ic2_peaks_collect(x)
   if (nrow(raw) < 1L) stop("No peaks to merge.")
 
   parts <- split(raw, raw$chromosome, drop = TRUE)

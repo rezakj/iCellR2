@@ -30,7 +30,7 @@ iba(
 
 \item{k}{Neighbors taken inside each condition. Default \code{10}.}
 
-\item{ba.method}{\code{"CPCA"} only.}
+\item{ba.method}{\code{"CPCA"} (default) or \code{"CCCA"}.}
 
 \item{method, top.rank, features}{Passed to \code{\link{run.pca}} when
 \code{refit = TRUE} (and again after CCCA).}
