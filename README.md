@@ -8,17 +8,16 @@ Python companion: **[iCellPy](https://github.com/rezakj/iCellPy)** (same SODA la
 
 ## Install
 
-From this source tree (development):
+From CRAN:
 
 ```r
-# install.packages("devtools")  # if needed
-devtools::install("/Users/khodaa01/Downloads/Git/iCellR2/iCellR2")
+install.packages("iCellR2")
 ```
 
-Or from GitHub once published:
+Or from GitHub:
 
 ```r
-# install.packages("remotes")
+# install.packages("remotes")  # if needed
 remotes::install_github("rezakj/iCellR2")
 ```
 
