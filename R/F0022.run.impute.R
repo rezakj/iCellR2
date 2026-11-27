@@ -521,7 +521,7 @@ run.impute <- function(
     ## Build sparse weight matrix neighbors  x  targets.
     ## knn rows are targets; R stores matrices column-major, so flatten
     ## with t(nb_mat) (or use times=nn with as.integer(nb_mat)) so each
-    ## target is paired with its own nn neighbors — matching classic
+    ## target is paired with its own nn neighbors \u2014 matching classic
     ## rowMeans(my.data[, knn[i, ]]). Using as.integer(nb_mat) with
     ## each=nn scrambled neighbors across targets (MS4A1 "bleed").
     nb_mat <- knn_idx[tgt, , drop = FALSE]

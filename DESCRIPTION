@@ -1,7 +1,7 @@
 Package: iCellR2
 Type: Package
 Title: Tools for Analyzing High-Throughput Single-Cell Sequencing Data
-Version: 2.0.7
+Version: 2.0.8
 Authors@R: c(
   person(given = 'Alireza', family = 'Khodadadi-Jamayran',role = c('aut','cre'), email = 'alireza.khodadadi.j@gmail.com', comment = c(ORCID = '0000-0003-2495-7504')),
   person(given = "Aristotelis", family = "Tsirigos",role = c('aut','ctb'), comment = c(ORCID = '0000-0002-7512-8477'))
@@ -49,7 +49,7 @@ Suggests:
     arrow,
     data.table,
     nanoparquet
-License: GPL-3
+License: GPL-3 + file LICENSE
 LinkingTo: Rcpp
 SystemRequirements: zlib
 Encoding: UTF-8

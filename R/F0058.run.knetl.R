@@ -190,7 +190,7 @@ run.knetl <- function(
   }
 
   .ic2_step(rep, paste0("[4/4] ", layout.2d, if (isTRUE(do.redux)) {
-    paste0(" → ", dim.redux, " unpack")
+    paste0(" \u2192 ", dim.redux, " unpack")
   } else {
     " (no redux)"
   }))
@@ -303,7 +303,7 @@ run.knetl <- function(
 
   if (!identical(dist.method, "euclidean")) {
     stop(
-      "dist.method '", dist.method, "' needs a full n×n distance matrix. ",
+      "dist.method '", dist.method, "' needs a full n\u00d7n distance matrix. ",
       "Use 'euclidean' for large objects, or set max.cells.full.dist >= n (",
       n, ")."
     )

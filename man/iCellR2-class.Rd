@@ -22,6 +22,8 @@ S4 object returned by \code{\link{make.obj}} and reopened with
 \item{\code{version}}{Object version.}
 \item{\code{misc}}{Extra metadata.}
 \item{\code{validity}}{Object checks.}
+\item{\code{my.freq}}{Cluster-by-condition frequency table from
+\code{\link{clust.cond.info}}.}
 }
 }
 \seealso{\code{\link{make.obj}}, \code{\link{open.soda}}}

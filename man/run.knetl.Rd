@@ -111,10 +111,10 @@ with UMAP or PCA (\code{do.redux = TRUE}).
 \details{
 Neighbors: full \eqn{n \times n} \code{stats::dist} only when
 \code{n <= max.cells.full.dist} (default 5000); otherwise chunked
-\pkg{FNN} Euclidean kNN (no n×n matrix), with optional SODA
+\pkg{FNN} Euclidean kNN (no nxn matrix), with optional SODA
 \code{graphs/knetl/} sidecar. Large-n weights are true Euclidean
 distances (not the classic \code{D[MyOrd]} quirk). Layout path when
-\code{do.redux = TRUE} remains classic: igraph layout → scale → UMAP/PCA
+\code{do.redux = TRUE} remains classic: igraph layout -> scale -> UMAP/PCA
 unpack.
 
 Embeddings are written to \code{reductions/knetl}, or

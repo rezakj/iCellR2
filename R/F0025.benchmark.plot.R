@@ -240,7 +240,7 @@ benchmark.plot <- function(
     wall <- .ic2_parse_fmt_time(wall_txt)
     rate_txt <- trimws(g[7])
     rate <- if (
-      identical(rate_txt, "—") ||
+      identical(rate_txt, "\u2014") ||
         identical(rate_txt, " - ") ||
         identical(rate_txt, "-") ||
         !nzchar(rate_txt)
@@ -327,7 +327,7 @@ benchmark.plot <- function(
       "Tools: ", nrow(df),
       "    |    Total wall: ", .ic2_fmt_time(tot_wall),
       "    |    Total CPU: ", sprintf("%.1fs", tot_cpu),
-      "    |    Peak RAM Δ: +", sprintf("%.0f", peak_ram), " MB",
+      "    |    Peak RAM \u0394: +", sprintf("%.0f", peak_ram), " MB",
       if (!is.null(stats$last_step) && !is.na(stats$last_step)) {
         paste0("\nLast step: ", stats$last_step,
                if (!is.null(stats$last_finished)) paste0("  (", stats$last_finished, ")") else "")
@@ -405,8 +405,8 @@ benchmark.plot <- function(
     ggplot2::geom_col(width = 0.75) +
     ggplot2::scale_fill_manual(values = pal) +
     ggplot2::labs(
-      title = "Peak RAM growth (Δ MB)",
-      x = "RAM Δ (MB)", y = NULL
+      title = "Peak RAM growth (\u0394 MB)",
+      x = "RAM \u0394 (MB)", y = NULL
     ) +
     theme_bm
 

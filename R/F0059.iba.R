@@ -188,7 +188,7 @@ iba <- function(
 
     ## Keep original reductions/pca untouched: snapshot, PCA into it, copy to
     ## aligned_pca, then restore the snapshot.
-    .ic2_step(rep, "[4/4] PCA on CCCA-smoothed assay → aligned_pca")
+    .ic2_step(rep, "[4/4] PCA on CCCA-smoothed assay \u2192 aligned_pca")
     root <- x@storage$root_dir
     pca_dir <- file.path(root, "reductions", "pca")
     pca_bak <- file.path(root, "reductions", "pca_pre_ccca")
