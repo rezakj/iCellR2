@@ -49,7 +49,7 @@ cluster.plot(obj)
 
 ## License
 
-GPL-3 — see [LICENSE](LICENSE) or https://www.gnu.org/licenses/gpl-3.0.txt.
+GPL-3 — see https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ## Links
 

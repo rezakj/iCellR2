@@ -1,3 +1,10 @@
+# iCellR2 2.0.14
+
+* CRAN resubmit: set `License: GPL-3` and remove the MIT-style LICENSE file;
+  add primary methods DOI
+  `Khodadadi-Jamayran, et al (2020) <doi:10.1101/2020.03.31.019109>` to
+  Description.
+
 # iCellR2 2.0.13
 
 * CRAN pretest NOTES: register `merge.peaks` as an S3 `merge` method with a

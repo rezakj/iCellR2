@@ -1,7 +1,7 @@
 Package: iCellR2
 Type: Package
 Title: Tools for Analyzing High-Throughput Single-Cell Sequencing Data
-Version: 2.0.13
+Version: 2.0.14
 Authors@R: c(
   person(given = 'Alireza', family = 'Khodadadi-Jamayran',role = c('aut','cre'), email = 'alireza.khodadadi.j@gmail.com', comment = c(ORCID = '0000-0003-2495-7504')),
   person(given = "Aristotelis", family = "Tsirigos",role = c('aut','ctb'), comment = c(ORCID = '0000-0002-7512-8477'))
@@ -19,7 +19,8 @@ Description: Tools for large-scale single-cell and spatial omics analysis
     around an R frontend, a C++ core, on-disk sparse storage,
     HDF5-backed data handling, chunked operations, multithreading,
     optional Python/GPU backends, and sketch/projection workflows for
-    scalable analysis of very large datasets.
+    scalable analysis of very large datasets. See Khodadadi-Jamayran,
+    et al (2020) <doi:10.1101/2020.03.31.019109> for more details.
 Depends: R (>= 3.3.0)
 Imports:
     ggplot2,
@@ -49,7 +50,7 @@ Suggests:
     arrow,
     data.table,
     nanoparquet
-License: GPL-3 + file LICENSE
+License: GPL-3
 LinkingTo: Rcpp
 SystemRequirements: zlib
 Encoding: UTF-8
