@@ -53,5 +53,6 @@ GPL-3 — see https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ## Links
 
+- Homepage: https://rezakj.github.io/iCellR2/
 - Issues: https://github.com/rezakj/iCellR2/issues
-- Homepage: https://github.com/rezakj/iCellR2
+- Source: https://github.com/rezakj/iCellR2

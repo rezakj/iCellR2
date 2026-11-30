@@ -1,3 +1,9 @@
+# iCellR2 2.0.15
+
+* CRAN resubmit: cite Nature paper Damani-Yokota, et al (2026)
+  <doi:10.1038/s41586-026-11060-y> as the main method reference (keep
+  preprint DOI); set DESCRIPTION URL to https://rezakj.github.io/iCellR2/.
+
 # iCellR2 2.0.14
 
 * CRAN resubmit: set `License: GPL-3` and remove the MIT-style LICENSE file;
