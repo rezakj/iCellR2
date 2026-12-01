@@ -4,10 +4,11 @@
 #' can try \code{min.genes} / \code{min.umis} / \code{max.mito} cuts before
 #' calling \code{\link{cell.filter}}. Optionally also writes static
 #' publication exports. When \code{doublet.score} is present (from
-#' \code{\link{run.doublets}}), appends doublet diagnostics: log10(UMI) vs
-#' mito coloured by score (auto-binned mean score for large n) and score
-#' density by singlet/doublet call. Core QC panels are unchanged when those
-#' columns are absent.
+#' \code{\link{run.doublets}}), appends doublet diagnostics: nGenes vs
+#' log10(UMI) coloured by continuous score (gray–white–red; auto-binned
+#' mean score for large n) and a stats.plot-style score violin/box by
+#' \code{group.by}. Core QC panels are unchanged when those columns are
+#' absent.
 #'
 #' @param x An \code{iCellR2} object (run \code{\link{qc.stats}} first).
 #' @param out.name Output path prefix (no extension), or a directory + stem.
@@ -85,14 +86,23 @@ qc.dashboard <- function(
   cond <- as.character(meta[[group.by]])
   cond[is.na(cond) | !nzchar(cond)] <- "all"
 
+  ## Robust QC numerics (avoid factor/character pitfalls; classic stats.plot
+  ## mapped y = UMIs for the UMI box — never nGenes).
+  qc_num <- function(x) {
+    if (is.factor(x)) x <- as.character(x)
+    as.numeric(x)
+  }
   df <- data.frame(
     cell_id = as.character(rownames(meta)),
     condition_id = cond,
-    nGenes = as.numeric(meta$nGenes),
-    UMIs = as.numeric(meta$UMIs),
-    mito.percent = as.numeric(meta$mito.percent),
+    nGenes = qc_num(meta[["nGenes"]]),
+    UMIs = qc_num(meta[["UMIs"]]),
+    mito.percent = qc_num(meta[["mito.percent"]]),
     stringsAsFactors = FALSE
   )
+  if (any(!is.finite(df$UMIs))) {
+    stop("Non-finite UMIs in cell_data; re-run qc.stats().")
+  }
   if ("cluster_id" %in% colnames(meta)) {
     df$cluster_id <- meta$cluster_id
   }
@@ -205,6 +215,9 @@ qc.dashboard <- function(
   lim_g <- pad(lim_g)
   lim_u <- pad(lim_u)
 
+  umi_lab <- function(x) {
+    format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
+  }
   p_scatter <- ggplot2::ggplot(
     df,
     ggplot2::aes(.data$nGenes, .data$UMIs, colour = .data$mito.percent)
@@ -214,6 +227,7 @@ qc.dashboard <- function(
       colours = c("#E8E8E8", "#F4A582", "#B2182B"),
       name = "mito%"
     ) +
+    ggplot2::scale_y_continuous(labels = umi_lab) +
     ggplot2::coord_cartesian(xlim = lim_g, ylim = lim_u, expand = FALSE) +
     ggplot2::labs(
       title = "UMI  x  genes",
@@ -231,8 +245,10 @@ qc.dashboard <- function(
     title = "Genes / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   )
+  ## Classic stats.plot UMI box: y = UMIs (not nGenes), ylab =
+  ## "number of UMIs per cell", grouped by condition/sample.
   box_u <- .ic2_qc_dash_box(
-    df, yvar = "UMIs", ylab = "UMIs",
+    df, yvar = "UMIs", ylab = "number of UMIs per cell",
     title = "UMIs / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   )
@@ -245,7 +261,7 @@ qc.dashboard <- function(
   dbl_panels <- NULL
   if (has_dbl) {
     dbl_panels <- .ic2_qc_dash_doublet_panels(
-      df, theme_qc = theme_qc, ink = ink, mute = mute
+      df, theme_qc = theme_qc, ink = ink, mute = mute, n_cond = n_cond
     )
   }
 
@@ -261,24 +277,25 @@ qc.dashboard <- function(
 
   if (requireNamespace("ggpubr", quietly = TRUE)) {
     # Original look unchanged: 2 x 2 scatter | genes ; UMIs | mito.
+    # align="none" keeps independent y-scales (UMIs must not sync with nGenes/mito).
     # Doublet diagnostics appended only when run.doublets columns exist.
     core <- ggpubr::ggarrange(
       p_scatter, box_n,
       box_u, box_m,
       ncol = 2, nrow = 2,
-      align = "hv"
+      align = "none"
     )
     if (!is.null(dbl_panels)) {
       dbl_row <- ggpubr::ggarrange(
-        dbl_panels$scatter, dbl_panels$density,
+        dbl_panels$scatter, dbl_panels$box,
         ncol = 2, nrow = 1,
-        align = "hv"
+        align = "none"
       )
       grob <- ggpubr::ggarrange(
         core, dbl_row,
         ncol = 1, nrow = 2,
         heights = c(2, 1.15),
-        align = "v"
+        align = "none"
       )
       height <- max(height, 12.5)
     } else {
@@ -297,7 +314,7 @@ qc.dashboard <- function(
     if (!is.null(dbl_panels)) {
       grob <- gridExtra::arrangeGrob(
         p_scatter, box_n, box_u, box_m,
-        dbl_panels$scatter, dbl_panels$density,
+        dbl_panels$scatter, dbl_panels$box,
         ncol = 2, top = main
       )
       height <- max(height, 12.5)
@@ -333,11 +350,18 @@ qc.dashboard <- function(
   50000L
 }
 
+#' Default continuous doublet.score heatmap: gray -> white -> red.
+#' @keywords internal
+.ic2_qc_dbl_score_cols <- function() {
+  c("#737373", "#F7F7F7", "#FFFFFF", "#FCAE91", "#B2182B")
+}
+
 #' Doublet diagnostic panels for static stats.plot / qc.dashboard
 #'
 #' Only called when \code{doublet.score} is present. Returns ggplot list:
-#' \code{scatter} (log10 UMI vs mito, colour = score; hex/bin for large n)
-#' and \code{density} (score density by singlet/doublet call).
+#' \code{scatter} (nGenes vs log10(UMI), colour = score; hex/bin for large n)
+#' and \code{box} (score violin/box by \code{condition_id}, same style as
+#' the nGenes / UMIs panels).
 #'
 #' @keywords internal
 .ic2_qc_dash_doublet_panels <- function(
@@ -345,13 +369,14 @@ qc.dashboard <- function(
     theme_qc,
     ink = "#1F1F1F",
     mute = "#6E6E6E",
-    bins = 60L
+    bins = 60L,
+    n_cond = NULL
 ) {
   d <- df
   d$doublet.score <- as.numeric(d$doublet.score)
   d$doublet.score[!is.finite(d$doublet.score)] <- NA_real_
   d$doublet.score <- pmin(pmax(d$doublet.score, 0), 1)
-  d$mito.percent <- as.numeric(d$mito.percent)
+  d$nGenes <- as.numeric(d$nGenes)
   d$UMIs <- as.numeric(d$UMIs)
   d$log10_UMI <- log10(pmax(d$UMIs, 1))
   if (!"doublet" %in% colnames(d)) {
@@ -362,7 +387,7 @@ qc.dashboard <- function(
   n <- nrow(d)
   thr <- .ic2_qc_dbl_bin_threshold(n)
   use_bin <- n >= thr
-  score_cols <- c("#F7F7F7", "#FDB863", "#E66101", "#5E3C99")
+  score_cols <- .ic2_qc_dbl_score_cols()
 
   if (isTRUE(use_bin)) {
     ## Prefer hex mean-score when hexbin is available; else rectangular bins.
@@ -370,7 +395,7 @@ qc.dashboard <- function(
     if (isTRUE(use_hex)) {
       p_sc <- ggplot2::ggplot(
         d,
-        ggplot2::aes(.data$mito.percent, .data$log10_UMI, z = .data$doublet.score)
+        ggplot2::aes(.data$nGenes, .data$log10_UMI, z = .data$doublet.score)
       ) +
         ggplot2::stat_summary_hex(fun = mean, bins = as.integer(bins)) +
         ggplot2::scale_fill_gradientn(
@@ -384,7 +409,7 @@ qc.dashboard <- function(
     } else {
       p_sc <- ggplot2::ggplot(
         d,
-        ggplot2::aes(.data$mito.percent, .data$log10_UMI, z = .data$doublet.score)
+        ggplot2::aes(.data$nGenes, .data$log10_UMI, z = .data$doublet.score)
       ) +
         ggplot2::stat_summary_2d(fun = mean, bins = as.integer(bins)) +
         ggplot2::scale_fill_gradientn(
@@ -398,16 +423,16 @@ qc.dashboard <- function(
     }
     p_sc <- p_sc +
       ggplot2::labs(
-        title = "log10(UMI)  x  mito %",
+        title = "Detected genes  x  log10(UMI)",
         subtitle = sub_sc,
-        x = "mito.percent", y = "log10(UMIs)"
+        x = "nGenes", y = "log10(UMIs)"
       ) +
       theme_qc +
       ggplot2::theme(legend.position = "right")
   } else {
     p_sc <- ggplot2::ggplot(
       d,
-      ggplot2::aes(.data$mito.percent, .data$log10_UMI, colour = .data$doublet.score)
+      ggplot2::aes(.data$nGenes, .data$log10_UMI, colour = .data$doublet.score)
     ) +
       ggplot2::geom_point(size = 0.55, alpha = 0.75, stroke = 0) +
       ggplot2::scale_colour_gradientn(
@@ -420,7 +445,7 @@ qc.dashboard <- function(
       p_sc <- p_sc +
         ggplot2::geom_point(
           data = dbl,
-          ggplot2::aes(.data$mito.percent, .data$log10_UMI),
+          ggplot2::aes(.data$nGenes, .data$log10_UMI),
           inherit.aes = FALSE,
           shape = 21, fill = NA, colour = ink,
           size = 1.15, stroke = 0.35, alpha = 0.9
@@ -428,51 +453,31 @@ qc.dashboard <- function(
     }
     p_sc <- p_sc +
       ggplot2::labs(
-        title = "log10(UMI)  x  mito %",
+        title = "Detected genes  x  log10(UMI)",
         subtitle = sprintf(
           "Colour = doublet.score; outlined = called doublets  |  n=%s",
           format(n, big.mark = ",")
         ),
-        x = "mito.percent", y = "log10(UMIs)"
+        x = "nGenes", y = "log10(UMIs)"
       ) +
       theme_qc +
       ggplot2::theme(legend.position = "right")
   }
 
-  dd <- d[!is.na(d$doublet) & is.finite(d$doublet.score), , drop = FALSE]
-  if (nrow(dd) < 2L) {
-    p_den <- ggplot2::ggplot() +
-      ggplot2::labs(title = "Doublet score density", subtitle = "No singlet/doublet calls") +
-      theme_qc
-  } else {
-    dd$doublet <- factor(dd$doublet, levels = c("singlet", "doublet"))
-    p_den <- ggplot2::ggplot(
-      dd,
-      ggplot2::aes(.data$doublet.score, colour = .data$doublet, fill = .data$doublet)
-    ) +
-      ggplot2::geom_density(alpha = 0.22, linewidth = 0.9, trim = TRUE) +
-      ggplot2::scale_colour_manual(
-        values = c(singlet = "#4C78A8", doublet = "#E45756"),
-        name = NULL
-      ) +
-      ggplot2::scale_fill_manual(
-        values = c(singlet = "#4C78A8", doublet = "#E45756"),
-        name = NULL
-      ) +
-      ggplot2::coord_cartesian(xlim = c(0, 1)) +
-      ggplot2::labs(
-        title = "Doublet score density",
-        subtitle = "Split by run.doublets call",
-        x = "doublet.score", y = "density"
-      ) +
-      theme_qc +
-      ggplot2::theme(
-        legend.position = "top",
-        axis.text.x = ggplot2::element_text(angle = 0, hjust = 0.5)
-      )
-  }
+  if (is.null(n_cond)) n_cond <- nlevels(d$condition_id)
+  p_box <- .ic2_qc_dash_box(
+    d, yvar = "doublet.score", ylab = "doublet.score",
+    title = "Doublet score / cell",
+    cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
+  )
 
-  list(scatter = p_sc, density = p_den, binned = isTRUE(use_bin), n = n, threshold = thr)
+  list(
+    scatter = p_sc,
+    box = p_box,
+    binned = isTRUE(use_bin),
+    n = n,
+    threshold = thr
+  )
 }
 
 #' Shared modern open-axis theme; tweaks x labels for many conditions.
@@ -585,6 +590,16 @@ qc.dashboard <- function(
     ) +
     theme_qc +
     ggplot2::theme(legend.position = "none")
+
+  ## Keep UMI y-scale independent and readable (raw counts, not nGenes).
+  if (identical(yvar, "UMIs")) {
+    p <- p + ggplot2::scale_y_continuous(
+      labels = function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
+    )
+  }
+  if (identical(yvar, "doublet.score")) {
+    p <- p + ggplot2::coord_cartesian(ylim = c(0, 1))
+  }
 
   if (!is.null(cut) && is.finite(cut)) {
     p <- p + ggplot2::geom_hline(
@@ -780,24 +795,24 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
     <h2>Doublet diagnostics</h2>
     <div class="grid2">
       <div class="card">
-        <div class="card-head"><span class="title">log10(UMI)  x  mito %</span>
+        <div class="card-head"><span class="title">Detected genes  x  log10(UMI)</span>
           <div class="dl-group">
             <button class="dl" type="button" data-dl="sc-dbl" data-fmt="png">PNG</button>
             <button class="dl" type="button" data-dl="sc-dbl" data-fmt="svg">SVG</button>
           </div>
         </div>
         <div class="plot" id="sc-dbl"></div>
-        <p class="fig-legend" id="sc-dbl-why">Colour = doublet.score. Large n uses binned mean score.</p>
+        <p class="fig-legend" id="sc-dbl-why">Colour = doublet.score (gray–white–red). Large n uses binned mean score.</p>
       </div>
       <div class="card">
-        <div class="card-head"><span class="title">Score density by call</span>
+        <div class="card-head"><span class="title">Doublet score / cell</span>
           <div class="dl-group">
-            <button class="dl" type="button" data-dl="dens-dbl" data-fmt="png">PNG</button>
-            <button class="dl" type="button" data-dl="dens-dbl" data-fmt="svg">SVG</button>
+            <button class="dl" type="button" data-dl="box-dbl" data-fmt="png">PNG</button>
+            <button class="dl" type="button" data-dl="box-dbl" data-fmt="svg">SVG</button>
           </div>
         </div>
-        <div class="plot" id="dens-dbl"></div>
-        <p class="fig-legend">Doublet.score density for singlet vs called doublet.</p>
+        <div class="plot box" id="box-dbl"></div>
+        <p class="fig-legend">Doublet.score by sample (same violin/box style as nGenes / UMIs).</p>
       </div>
     </div>
   </div>
@@ -944,22 +959,23 @@ window.SODA_DASH = ',
   function drawBoxes(f){
     const t=theme();
     const xAngle=nCond>8?60:nCond>5?35:0;
-    const boxes=[["box-g","nGenes","Genes / cell",f.min_genes],
-     ["box-u","UMIs","UMIs / cell",f.min_umis],
-     ["box-m","mito.percent","Mito % / cell",f.max_mito]];
-    boxes.forEach(([el,metric,title,cut])=>{
+    const scoreCols=[[0,"#737373"],[0.25,"#F7F7F7"],[0.5,"#FFFFFF"],[0.75,"#FCAE91"],[1,"#B2182B"]];
+    const boxes=[["box-g","nGenes","Genes / cell","nGenes",f.min_genes],
+     ["box-u","UMIs","UMIs / cell","number of UMIs per cell",f.min_umis],
+     ["box-m","mito.percent","Mito % / cell","mito.percent",f.max_mito]];
+    boxes.forEach(([el,metric,title,ylab,cut])=>{
       Plotly.react(el, boxTraces(metric), Object.assign({}, baseLayout(), {
         title:{text:title+(single?"  |  single sample":"  |  by sample"), font:{size:14}, x:0, xanchor:"left"},
         showlegend:false,
         violingap:0.15,
         violinmode:"group",
-        yaxis:Object.assign({title:metric}, axOpen()),
+        yaxis:Object.assign({title:ylab, separatethousands:true}, axOpen()),
         xaxis:Object.assign({
           type:"category", categoryorder:"array", categoryarray:order,
           tickangle:xAngle
         }, axOpen()),
         shapes:[{type:"line", y0:cut, y1:cut, x0:0, x1:1, xref:"paper", line:{color:t.cut, width:1.3, dash:"dot"}}],
-        margin:{l:52,r:12,t:40,b:xAngle?70:48}
+        margin:{l:58,r:12,t:40,b:xAngle?70:48}
       }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_"+el,height:800,width:1000,scale:2}}));
     });
   }
@@ -970,40 +986,41 @@ window.SODA_DASH = ',
     const n=qc.length;
     const thr=dblBinThr(n);
     const useBin=n>=thr;
-    const mito=qc.map(r=>+r["mito.percent"]);
+    const ngenes=qc.map(r=>+r.nGenes);
     const logu=qc.map(r=>Math.log10(Math.max(+r.UMIs,1)));
     const score=qc.map(r=>+r["doublet.score"]);
     const call=qc.map(r=>String(r.doublet||""));
+    const scoreCols=[[0,"#737373"],[0.25,"#F7F7F7"],[0.5,"#FFFFFF"],[0.75,"#FCAE91"],[1,"#B2182B"]];
     const why=document.getElementById("sc-dbl-why");
     if(useBin){
       why.textContent="Binned mean doublet.score (auto for n>="+thr.toLocaleString()+").";
       Plotly.react("sc-dbl",[{
         type:"histogram2d",
-        x:mito, y:logu,
+        x:ngenes, y:logu,
         histfunc:"avg", z:score,
         nbinsx:60, nbinsy:60,
-        colorscale:[[0,"#F7F7F7"],[0.35,"#FDB863"],[0.7,"#E66101"],[1,"#5E3C99"]],
+        colorscale:scoreCols,
         zmin:0, zmax:1,
         colorbar:{title:"mean score", thickness:12, len:.55},
-        hovertemplate:"mito=%{x:.3f}<br>log10(UMI)=%{y:.2f}<br>mean score=%{z:.3f}<extra></extra>"
+        hovertemplate:"nGenes=%{x}<br>log10(UMI)=%{y:.2f}<br>mean score=%{z:.3f}<extra></extra>"
       }], Object.assign({}, baseLayout(), {
-        title:{text:"log10(UMI)  x  mito %  |  mean score", font:{size:14}, x:0, xanchor:"left"},
-        xaxis:Object.assign({title:"mito.percent"}, ax()),
+        title:{text:"Detected genes  x  log10(UMI)  |  mean score", font:{size:14}, x:0, xanchor:"left"},
+        xaxis:Object.assign({title:"nGenes"}, ax()),
         yaxis:Object.assign({title:"log10(UMIs)"}, ax())
       }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_sc-dbl",height:800,width:1200,scale:2}}));
     } else {
       const isDbl=call.map(c=>c==="doublet");
-      why.textContent="Colour = doublet.score; black rings = called doublets.";
+      why.textContent="Colour = doublet.score (gray–white–red); black rings = called doublets.";
       const traces=[{
         type:"scattergl", mode:"markers", name:"cells",
-        x:mito, y:logu, customdata:score,
+        x:ngenes, y:logu, customdata:score,
         marker:{size:4, opacity:.75, color:score,
-          colorscale:[[0,"#F7F7F7"],[0.35,"#FDB863"],[0.7,"#E66101"],[1,"#5E3C99"]],
+          colorscale:scoreCols,
           cmin:0, cmax:1, colorbar:{title:"score", thickness:12, len:.55},
           line:{width:0}},
-        hovertemplate:"mito=%{x:.3f}<br>log10(UMI)=%{y:.2f}<br>score=%{customdata:.3f}<extra></extra>"
+        hovertemplate:"nGenes=%{x}<br>log10(UMI)=%{y:.2f}<br>score=%{customdata:.3f}<extra></extra>"
       }];
-      const xd=mito.filter((_,i)=>isDbl[i]), yd=logu.filter((_,i)=>isDbl[i]);
+      const xd=ngenes.filter((_,i)=>isDbl[i]), yd=logu.filter((_,i)=>isDbl[i]);
       if(xd.length && xd.length<=25000){
         traces.push({
           type:"scattergl", mode:"markers", name:"called doublet",
@@ -1013,26 +1030,25 @@ window.SODA_DASH = ',
         });
       }
       Plotly.react("sc-dbl", traces, Object.assign({}, baseLayout(), {
-        title:{text:"log10(UMI)  x  mito %  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
-        xaxis:Object.assign({title:"mito.percent"}, ax()),
+        title:{text:"Detected genes  x  log10(UMI)  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
+        xaxis:Object.assign({title:"nGenes"}, ax()),
         yaxis:Object.assign({title:"log10(UMIs)"}, ax()),
         legend:{orientation:"h", y:1.12}
       }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_sc-dbl",height:800,width:1200,scale:2}}));
     }
-    const singlets=score.filter((_,i)=>call[i]==="singlet");
-    const doublets=score.filter((_,i)=>call[i]==="doublet");
-    const dens=[];
-    if(singlets.length) dens.push({type:"histogram", histnorm:"probability density", name:"singlet",
-      x:singlets, opacity:0.45, marker:{color:"#4C78A8"}, nbinsx:40});
-    if(doublets.length) dens.push({type:"histogram", histnorm:"probability density", name:"doublet",
-      x:doublets, opacity:0.45, marker:{color:"#E45756"}, nbinsx:40});
-    Plotly.react("dens-dbl", dens, Object.assign({}, baseLayout(), {
-      title:{text:"Doublet score density by call", font:{size:14}, x:0, xanchor:"left"},
-      barmode:"overlay",
-      xaxis:Object.assign({title:"doublet.score", range:[0,1]}, ax()),
-      yaxis:Object.assign({title:"density"}, ax()),
-      legend:{orientation:"h", y:1.12}
-    }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_dens-dbl",height:800,width:1200,scale:2}}));
+    const xAngle=nCond>8?60:nCond>5?35:0;
+    Plotly.react("box-dbl", boxTraces("doublet.score"), Object.assign({}, baseLayout(), {
+      title:{text:"Doublet score / cell"+(single?"  |  single sample":"  |  by sample"), font:{size:14}, x:0, xanchor:"left"},
+      showlegend:false,
+      violingap:0.15,
+      violinmode:"group",
+      yaxis:Object.assign({title:"doublet.score", range:[0,1]}, axOpen()),
+      xaxis:Object.assign({
+        type:"category", categoryorder:"array", categoryarray:order,
+        tickangle:xAngle
+      }, axOpen()),
+      margin:{l:58,r:12,t:40,b:xAngle?70:48}
+    }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_box-dbl",height:800,width:1000,scale:2}}));
   }
 
   function update(){

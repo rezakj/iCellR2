@@ -2,7 +2,7 @@
 % Please edit documentation in R/F0082.run.doublets.R
 \name{.ic2_doublets_sketch_mean_rank}
 \alias{.ic2_doublets_sketch_mean_rank}
-\title{Rank features by mean on a cell sketch (sparse rowSums)}
+\title{Rank features by mean on a cell sketch or all cells (sparse rowSums)}
 \usage{
 .ic2_doublets_sketch_mean_rank(
   handles,
@@ -14,6 +14,7 @@
 )
 }
 \description{
-Rank features by mean on a cell sketch (sparse rowSums)
+Used only for HVG / feature selection. Downstream PCA and doublet scores
+always use the full cell set.
 }
 \keyword{internal}

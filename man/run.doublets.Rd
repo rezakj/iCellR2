@@ -90,7 +90,8 @@ subset, PCA is fit on real cells only, artificials are projected, and
 each real cell is scored as the fraction of its joint-PCA neighbors that
 are artificial. Cells in the top \code{expected.doublet.rate} by score
 are called doublets.
-
+}
+\details{
 \strong{Sketch vs all cells:} mean-rank HVG selection (when no
 \code{gene.model} / gene.stats) defaults to \strong{all cells}
 (\code{sketch = FALSE}). Optional \code{sketch = TRUE} /
@@ -117,8 +118,9 @@ obj <- run.doublets(obj, sketch = TRUE, sketch.cells = 50000L)
 table(obj@cell_data$doublet)
 stats.plot(obj, out.name = "plot1_QC")
 }
+
 }
 \seealso{
 \code{\link{qc.stats}}, \code{\link{stats.plot}},
-  \code{\link{cell.filter}}
+\code{\link{cell.filter}}
 }

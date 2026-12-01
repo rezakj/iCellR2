@@ -61,10 +61,11 @@ Writes an interactive HTML QC explorer (Plotly + embedded JS) so viewers
 can try \code{min.genes} / \code{min.umis} / \code{max.mito} cuts before
 calling \code{\link{cell.filter}}. Optionally also writes static
 publication exports. When \code{doublet.score} is present (from
-\code{\link{run.doublets}}), appends doublet diagnostics: log10(UMI) vs
-mito coloured by score (auto-binned mean score for large n) and score
-density by singlet/doublet call. Core QC panels are unchanged when those
-columns are absent.
+\code{\link{run.doublets}}), appends doublet diagnostics: nGenes vs
+log10(UMI) coloured by continuous score (gray–white–red; auto-binned
+mean score for large n) and a stats.plot-style score violin/box by
+\code{group.by}. Core QC panels are unchanged when those columns are
+absent.
 }
 \examples{
 \dontrun{

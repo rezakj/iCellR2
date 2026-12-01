@@ -7,8 +7,9 @@
 #' Run \code{\link{qc.stats}} first. This is a thin wrapper around
 #' \code{\link{qc.dashboard}} so existing pipelines can keep calling
 #' \code{stats.plot()}. If \code{doublet.score} exists (after
-#' \code{\link{run.doublets}}), doublet diagnostics are appended; otherwise
-#' the original QC layout is unchanged.
+#' \code{\link{run.doublets}}), appends nGenes vs log10(UMI) coloured by
+#' score and a score violin/box by \code{group.by}; otherwise the original
+#' QC layout is unchanged (aside from the UMI boxplot scale/label fix).
 #'
 #' @inheritParams qc.dashboard
 #' @param interactive Logical. If \code{TRUE} (default) and \code{format} is

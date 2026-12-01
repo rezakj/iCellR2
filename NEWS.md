@@ -1,3 +1,15 @@
+# iCellR2 2.0.24
+
+* `stats.plot` / `qc.dashboard`: when `doublet.score` is present, append
+  nGenes vs log10(UMI) coloured by continuous score (default heatmap
+  gray → white → red; auto hex/bin mean-score for large n; called
+  doublets outlined) and a stats.plot-style score violin/box by
+  `group.by` / `condition_id`.
+* Fix UMI boxplot mapping/scale/labels: y = `UMIs` (not nGenes), ylab
+  `"number of UMIs per cell"` (classic stats.plot), independent y-scale
+  (no ggpubr axis sync with nGenes/mito), comma-formatted count labels.
+  Core 2×2 layout unchanged when doublet columns are absent.
+
 # iCellR2 2.0.23
 
 * `stats.plot` / `qc.dashboard`: when `doublet.score` is present, append
