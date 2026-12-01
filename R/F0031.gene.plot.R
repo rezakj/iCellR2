@@ -1,11 +1,17 @@
 #' Plot gene expression (feature plot / violin)
 #'
-#' Slim plotting helper in the spirit of \code{\link{cluster.plot}}:
+#' Same \code{plot.type} style as \code{\link{cluster.plot}} for embeddings,
+#' plus distribution charts:
 #' \itemize{
-#'   \item \code{plot.type = "scatter"}  -  color cells on UMAP/PCA/KNetL/... by expression
-#'   \item \code{plot.type = "violin"}  -  violin by \code{cluster_id}
-#'   \item \code{plot.type = "boxplot"}  -  soft violin with a narrow white box
-#'   \item \code{plot.type = "barplot"}  -  mean bars with SD whiskers by cluster
+#'   \item Embeddings (scatter by expression): \code{"umap"},
+#'     \code{"aligned_umap"}, \code{"pca"}, \code{"aligned_pca"},
+#'     \code{"tsne"}, \code{"aligned_tsne"}, \code{"knetl"},
+#'     \code{"aligned_knetl"}, \code{"cgumap"}, \code{"aligned_cgumap"}
+#'     (also \code{"auto"}, \code{"cgpca"}, \code{"ptumap"}, legacy
+#'     \code{"cgmap"}; alias \code{"scatter"} = \code{"auto"})
+#'   \item \code{"violin"}  -  violin by \code{cluster_id}
+#'   \item \code{"boxplot"}  -  soft violin with a narrow white box
+#'   \item \code{"barplot"}  -  mean bars with SD whiskers by cluster
 #' }
 #' Genes are streamed from the on-disk assay for the plotted cell sample
 #' only (\code{max.cells}); the full matrix is never densified.
@@ -26,22 +32,21 @@
 #' @param transform \code{"auto"} (default): \code{log2p1} when assay is
 #'   not \code{"scale.data"}, else \code{"none"}. Or set explicitly.
 #' @param scale.rows If \code{TRUE} (default), z-score each gene across
-#'   plotted cells after \code{transform}. Used for scatter feature plots
+#'   plotted cells after \code{transform}. Used for embedding feature plots
 #'   only. Violin, box, and bar keep the transformed expression
 #'   (\code{log2(x+1)} by default) so the axis does not go below zero.
 #'   Ignored when assay is already \code{"scale.data"}.
-#' @param reduction Reduction for scatter. Default \code{"auto"} follows
-#'   \code{active_reduction} / prefers \code{aligned_umap} when present
-#'   (same rule as \code{\link{cluster.plot}}). Explicit:
-#'   \code{"umap"}, \code{"aligned_umap"}, \code{"pca"}, \code{"aligned_pca"},
-#'   \code{"knetl"}, \code{"aligned_knetl"}, \code{"cgmap"}, \code{"cgpca"},
-#'   \code{"cgumap"}, \code{"ptumap"}, \code{"tsne"}, \code{"aligned_tsne"}.
-#'   Ignored for violin / box / bar.
-#' @param dims Dimensions for scatter (length 2). Default \code{1:2}.
-#' @param plot.type \code{"scatter"} (default), \code{"violin"},
-#'   \code{"boxplot"} (jitter + violin + box + mean), or \code{"barplot"}
-#'   (mean +/- SD whiskers). Aliases: \code{"box"}, \code{"bar"}.
-#'   Heatmap-style plots are separate helpers and are unchanged.
+#' @param reduction \strong{Deprecated.} Prefer \code{plot.type} for the
+#'   embedding name. If supplied with an embedding / \code{"auto"} /
+#'   \code{"scatter"} \code{plot.type}, mapped to \code{plot.type} with a
+#'   warning. Ignored for violin / box / bar.
+#' @param dims Dimensions for embedding scatter (length 2). Default \code{1:2}.
+#' @param plot.type Embedding name for a feature scatter (default
+#'   \code{"auto"} = active / preferred reduction, same rule as
+#'   \code{\link{cluster.plot}}), or \code{"violin"}, \code{"boxplot"},
+#'   \code{"barplot"}. Aliases: \code{"scatter"} / \code{"scatterplot"}
+#'   -> \code{"auto"}; \code{"box"} -> \code{"boxplot"}; \code{"bar"} ->
+#'   \code{"barplot"}.
 #' @param cell.size Point size (scatter / boxplot jitter). Default \code{0.2}
 #'   for scatter; boxplot jitter uses the same argument (try \code{0.4}).
 #' @param cell.color Jitter point color for \code{boxplot}. Default
@@ -57,11 +62,11 @@
 #' @param max.cells Max cells to draw / sample for gene fetch.
 #'   Default \code{500000}.
 #' @param scale.color Clip expression color scale to quantiles
-#'   \code{c(low, high)} in \eqn{[0,1]} (scatter only). Default
+#'   \code{c(low, high)} in \eqn{[0,1]} (embedding scatter only). Default
 #'   \code{c(0.01, 0.99)}. Set \code{NULL} to disable.
 #' @param colors Two-color gradient for scatter (low, high).
 #'   Default \code{c("grey", "red")}.
-#' @param interactive If \code{TRUE}, return plotly (scatter only).
+#' @param interactive If \code{TRUE}, return plotly (embedding scatter only).
 #' @param out.name Optional HTML stem when interactive.
 #' @param chunk.size Cells per HDF5 read when fetching genes.
 #' @param seed Downsample seed.
@@ -74,8 +79,9 @@
 #' gene.plot(obj, gene = "CD3D")                          # active / aligned UMAP
 #' gene.plot(obj, gene = "CD3D", data.type = "raw.data")
 #' gene.plot(obj, gene = "CD3D", data.type = "imputed.data")
-#' gene.plot(obj, gene = c("CD3D", "MS4A1"), reduction = "umap")
-#' gene.plot(obj, gene = "CD3D", reduction = "knetl")
+#' gene.plot(obj, gene = c("CD3D", "MS4A1"), plot.type = "umap")
+#' gene.plot(obj, gene = "CD3D", plot.type = "knetl")
+#' gene.plot(obj, gene = "CD3D", plot.type = "aligned_cgumap")
 #' gene.plot(obj, gene = "CD3D", plot.type = "violin")
 #' gene.plot(obj, gene = "CD3D", plot.type = "boxplot")
 #' gene.plot(obj, gene = "CD3D", plot.type = "barplot")
@@ -91,9 +97,9 @@ gene.plot <- function(
     assay.name = NULL,
     transform = c("auto", "none", "log2p1", "log1p"),
     scale.rows = TRUE,
-    reduction = "auto",
+    reduction = NULL,
     dims = 1:2,
-    plot.type = c("scatter", "violin", "boxplot", "barplot"),
+    plot.type = "auto",
     cell.size = 0.2,
     cell.color = "black",
     jitter.width = 0.15,
@@ -118,16 +124,91 @@ gene.plot <- function(
   dims <- as.integer(dims)
   chunk.size <- as.integer(chunk.size)
 
-  ## Normalize aliases (box / bar / scatterplot)
-  pt <- tolower(as.character(plot.type)[1L])
+  emb_choices <- c(
+    "auto", "umap", "aligned_umap", "pca", "aligned_pca",
+    "tsne", "aligned_tsne", "knetl", "aligned_knetl",
+    "cgumap", "aligned_cgumap", "cgmap", "cgpca", "ptumap"
+  )
+  style_choices <- c("violin", "boxplot", "barplot")
+  plot_choices <- c(emb_choices, style_choices, "scatter", "scatterplot", "box", "bar")
+
+  pt <- tolower(as.character(plot.type %||% "auto")[1L])
   pt <- switch(
     pt,
-    scatterplot = "scatter",
+    scatter = "auto",
+    scatterplot = "auto",
     box = "boxplot",
     bar = "barplot",
     pt
   )
-  plot.type <- match.arg(pt, c("scatter", "violin", "boxplot", "barplot"))
+  if (!pt %in% c(emb_choices, style_choices)) {
+    stop(
+      "'plot.type' must be one of: ",
+      paste(c(
+        "umap", "aligned_umap", "pca", "aligned_pca",
+        "tsne", "aligned_tsne", "knetl", "aligned_knetl",
+        "cgumap", "aligned_cgumap", "violin", "boxplot", "barplot"
+      ), collapse = ", "),
+      " (or auto / scatter). Got '", plot.type, "'."
+    )
+  }
+
+  ## Deprecated reduction= -> plot.type (embedding) when easy
+  if (!is.null(reduction)) {
+    red_arg <- tolower(as.character(reduction)[1L])
+    red_arg <- sub("^reductions/", "", red_arg)
+    if (pt %in% style_choices) {
+      warning(
+        "'reduction' is deprecated for gene.plot and ignored when ",
+        "plot.type = \"", pt, "\".",
+        call. = FALSE
+      )
+    } else {
+      if (!red_arg %in% emb_choices) {
+        stop(
+          "Deprecated 'reduction' must be an embedding name (or 'auto'). Got '",
+          reduction, "'."
+        )
+      }
+      if (identical(pt, "auto") || identical(pt, red_arg)) {
+        warning(
+          "'reduction' is deprecated for gene.plot; use plot.type = \"",
+          if (identical(red_arg, "auto")) "auto" else red_arg,
+          "\" instead.",
+          call. = FALSE
+        )
+        pt <- red_arg
+      } else {
+        warning(
+          "'reduction' is deprecated for gene.plot and ignored; ",
+          "using plot.type = \"", pt, "\".",
+          call. = FALSE
+        )
+      }
+    }
+  }
+
+  is_scatter <- pt %in% emb_choices
+  plot_kind <- if (is_scatter) "scatter" else pt
+  emb_name <- NULL
+  if (is_scatter) {
+    if (identical(pt, "auto") || !nzchar(pt)) {
+      emb_name <- .ic2_default_scatter_reduction(
+        x, modality,
+        allowed = setdiff(emb_choices, "auto")
+      )
+    } else {
+      emb_name <- match.arg(pt, emb_choices)
+      if (identical(emb_name, "auto")) {
+        emb_name <- .ic2_default_scatter_reduction(
+          x, modality,
+          allowed = setdiff(emb_choices, "auto")
+        )
+      }
+    }
+  }
+  ## Public-facing label for banners / finish (embedding or style)
+  plot.type <- if (is_scatter) emb_name else plot_kind
 
   if (is.null(gene) || !length(gene) || !any(nzchar(as.character(gene)))) {
     stop("Provide at least one gene id in 'gene'.")
@@ -135,41 +216,16 @@ gene.plot <- function(
   gene <- unique(as.character(gene))
   gene <- gene[nzchar(gene)]
 
-  if (identical(plot.type, "scatter") && length(dims) != 2L) {
-    stop("Scatter gene.plot requires dims of length 2.")
+  if (identical(plot_kind, "scatter") && length(dims) != 2L) {
+    stop("Embedding gene.plot requires dims of length 2.")
   }
-  if (isTRUE(interactive) && !identical(plot.type, "scatter")) {
+  if (isTRUE(interactive) && !identical(plot_kind, "scatter")) {
     warning(
-      "interactive = TRUE is only supported for plot.type = \"scatter\"; ",
-      "using static ggplot."
+      "interactive = TRUE is only supported for embedding plot.type values; ",
+      "using static ggplot.",
+      call. = FALSE
     )
     interactive <- FALSE
-  }
-
-  ## Same first-class reductions as cluster.plot (incl. knetl / aligned_*).
-  red_choices <- c(
-    "auto", "umap", "aligned_umap", "pca", "aligned_pca",
-    "tsne", "aligned_tsne", "cgmap", "cgpca", "cgumap", "ptumap",
-    "knetl", "aligned_knetl"
-  )
-  red_arg <- tolower(as.character(reduction %||% "auto")[1L])
-  if (identical(plot.type, "scatter")) {
-    if (identical(red_arg, "auto") || !nzchar(red_arg)) {
-      reduction <- .ic2_default_scatter_reduction(
-        x, modality,
-        allowed = setdiff(red_choices, "auto")
-      )
-    } else {
-      reduction <- match.arg(red_arg, red_choices)
-      if (identical(reduction, "auto")) {
-        reduction <- .ic2_default_scatter_reduction(
-          x, modality,
-          allowed = setdiff(red_choices, "auto")
-        )
-      }
-    }
-  } else if (!identical(red_arg, "auto") && nzchar(red_arg)) {
-    reduction <- match.arg(red_arg, red_choices)
   }
 
   rep <- .ic2_new_reporter("gene.plot", verbose, soda_root = x@storage$root_dir)
@@ -189,14 +245,14 @@ gene.plot <- function(
   if (length(cell_ids) < 2L) stop("cell_data has fewer than 2 cells.")
 
   emb <- NULL
-  if (identical(plot.type, "scatter")) {
-    emb <- .ic2_get_plot_embedding(x, modality, reduction)
+  if (identical(plot_kind, "scatter")) {
+    emb <- .ic2_get_plot_embedding(x, modality, emb_name)
     common <- intersect(cell_ids, rownames(emb))
     if (length(common) < 2L) {
       stop("Embedding rownames do not match cell_data.")
     }
     if (max(dims) > ncol(emb)) {
-      stop("Requested dims exceed available ", reduction, " columns.")
+      stop("Requested dims exceed available ", emb_name, " columns.")
     }
     emb <- emb[common, dims, drop = FALSE]
     colnames(emb) <- c("Dim1", "Dim2")
@@ -247,7 +303,7 @@ gene.plot <- function(
   ## Z-score is for scatter contrast only. Violin / box / bar stay on
   ## log2(x+1) (or the chosen transform), which is >= 0.
   do_z <- isTRUE(scale.rows) && !identical(assay.name, "scale.data") &&
-    identical(plot.type, "scatter")
+    identical(plot_kind, "scatter")
   if (do_z && ncol(expr) > 0L && nrow(expr) > 1L) {
     expr <- scale(expr)
     expr[!is.finite(expr)] <- 0
@@ -260,15 +316,14 @@ gene.plot <- function(
     paste0(
       "Assay: ", assay.name, "   |   transform: ", transform,
       if (do_z) " + z" else "",
-      "   |   plot: ", plot.type,
-      if (identical(plot.type, "scatter")) paste0("   |   ", reduction) else ""
+      "   |   plot: ", plot.type
     ),
     paste0("Cells plotted: ", .ic2_fmt_num(length(cell_ids)))
   ))
 
   .ic2_step(rep, "[3/3] Building plot")
 
-  if (identical(plot.type, "scatter")) {
+  if (identical(plot_kind, "scatter")) {
     ## Long format for facet when multi-gene (preserve request order)
     dfs <- lapply(gene, function(g) {
       data.frame(
@@ -316,8 +371,8 @@ gene.plot <- function(
       ) +
       ggplot2::labs(
         title = if (length(gene) == 1L) gene else "Gene expression",
-        x = paste0(reduction, dims[1]),
-        y = paste0(reduction, dims[2])
+        x = paste0(emb_name, dims[1]),
+        y = paste0(emb_name, dims[2])
       ) +
       ggplot2::theme_classic(base_size = 13) +
       ggplot2::theme(
@@ -345,7 +400,7 @@ gene.plot <- function(
     }
   } else {
     if (!"cluster_id" %in% colnames(meta)) {
-      stop(plot.type, " needs 'cluster_id' in cell_data. Run run.clustering() first.")
+      stop(plot_kind, " needs 'cluster_id' in cell_data. Run run.clustering() first.")
     }
     dfs <- lapply(gene, function(g) {
       data.frame(
@@ -387,7 +442,7 @@ gene.plot <- function(
         legend.position = "none"
       )
 
-    if (identical(plot.type, "violin")) {
+    if (identical(plot_kind, "violin")) {
       p <- ggplot2::ggplot(
         df,
         ggplot2::aes(x = .data$cluster, y = .data$expression, fill = .data$cluster)
@@ -399,7 +454,7 @@ gene.plot <- function(
         ) +
         ggplot2::labs(title = title.txt, x = "cluster", y = ylab.txt) +
         theme_dist
-    } else if (identical(plot.type, "boxplot")) {
+    } else if (identical(plot_kind, "boxplot")) {
       p <- ggplot2::ggplot(
         df,
         ggplot2::aes(x = .data$cluster, y = .data$expression, fill = .data$cluster)

@@ -4,11 +4,18 @@
 \alias{.ic2_resolve_use}
 \title{Pick the aligned_* family reduction when it exists, otherwise the family name}
 \usage{
-.ic2_resolve_use(x, modality = "rna", family = c("pca", "umap"), use = "auto")
+.ic2_resolve_use(
+  x,
+  modality = "rna",
+  family = c("pca", "umap", "tsne", "knetl", "cgumap", "cgpca", "cgmap"),
+  use = "auto"
+)
 }
 \description{
-\code{use = "auto"} (default) prefers \code{aligned_pca} / \code{aligned_umap}.
-\code{use = "pca"} or \code{use = "reductions/pca"} forces the original.
-\code{use = "aligned_pca"} or \code{use = "reductions/aligned_pca"} forces aligned.
+\code{use = "auto"} (default) prefers \code{aligned_<family>} when present.
+\code{use = "<family>"} or \code{use = "reductions/<family>"} forces the original.
+\code{use = "aligned_<family>"} or \code{use = "reductions/aligned_<family>"}
+forces the aligned slot. Families: \code{pca}, \code{umap}, \code{tsne},
+\code{knetl}, \code{cgumap} (also \code{cgpca} / \code{cgmap}).
 }
 \keyword{internal}

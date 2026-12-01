@@ -70,7 +70,13 @@ scaling. Default \code{1}.}
 \item{n_neighbors, n_components, metric, n_epochs, learning_rate, init, spread, min_dist, n_threads, n_sgd_threads, grain_size, tmpdir}{Passed to \code{uwot} when \code{method = "umap"}.}
 
 \item{reduction.name}{SODA / slot name for the reduction.
-Default \code{"cgmap"}. Wrappers may use \code{"cgpca"} / \code{"cgumap"}.}
+Default \code{"cgmap"}. Wrappers may use \code{"cgpca"} / \code{"cgumap"};
+aligned inputs become \code{aligned_<name>} via
+\code{\link{.ic2_aligned_out_name}}.}
+
+\item{use}{Which stored \code{input} reduction to read (\code{"auto"},
+family name, or \code{aligned_*}), same rules as
+\code{\link{.ic2_resolve_use}}.}
 
 \item{verbose}{Progress style.}
 }

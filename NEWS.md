@@ -1,3 +1,23 @@
+# iCellR2 2.0.18
+
+* `gene.plot` matches `cluster.plot`: choose embeddings with `plot.type`
+  (`umap`, `aligned_umap`, `pca`, `aligned_pca`, `tsne`, `aligned_tsne`,
+  `knetl`, `aligned_knetl`, `cgumap`, `aligned_cgumap`, or `auto`) and
+  distribution charts with `plot.type = "violin"|"boxplot"|"barplot"`.
+  Deprecated `reduction=` still maps to `plot.type` with a warning.
+
+# iCellR2 2.0.17
+
+* `cluster.plot` / `gene.plot` scatter reductions include `aligned_cgumap`
+  alongside umap / pca / tsne / knetl (and their `aligned_*` forms), with
+  clear missing-reduction errors from `.ic2_get_plot_embedding`.
+* `run.cgumap(use = ...)` follows knetl naming: `cgumap` vs
+  `aligned_cgumap` from `pca` / `aligned_pca` via `.ic2_resolve_use` /
+  `.ic2_aligned_out_name`.
+* `iclust` / `run.clustering` `use` accepts umap, aligned_umap, pca,
+  aligned_pca, tsne, aligned_tsne, knetl, aligned_knetl (families via
+  extended `.ic2_resolve_use`).
+
 # iCellR2 2.0.16
 
 * Fix `run.knetl`: knn SODA sidecars are keyed by source reduction

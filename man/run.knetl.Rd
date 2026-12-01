@@ -132,7 +132,7 @@ distances (not the classic \code{D[MyOrd]} quirk).
 
 Same-math speedups (do not change the algorithm): parallel chunked FNN
 via \code{n_threads}, preallocated edge buffers, integer-vertex igraph
-construction, SODA knn reuse when n/k/source match. At atlas scale
+construction, SODA knn reuse when n/k match. At atlas scale
 (\eqn{n \sim 10^6}, \code{zoom = 400}) \code{layout_nicely} on
 \eqn{\sim n\cdot(\mathrm{zoom}-1)} edges remains day-scale -- that cost is
 inherent to classic math, not an ANN tradeoff.

@@ -390,18 +390,42 @@ iba <- function(
 
 #' Pick the aligned_* family reduction when it exists, otherwise the family name
 #'
-#' \code{use = "auto"} (default) prefers \code{aligned_pca} / \code{aligned_umap}.
-#' \code{use = "pca"} or \code{use = "reductions/pca"} forces the original.
-#' \code{use = "aligned_pca"} or \code{use = "reductions/aligned_pca"} forces aligned.
+#' \code{use = "auto"} (default) prefers \code{aligned_<family>} when present.
+#' \code{use = "<family>"} or \code{use = "reductions/<family>"} forces the original.
+#' \code{use = "aligned_<family>"} or \code{use = "reductions/aligned_<family>"}
+#' forces the aligned slot. Families: \code{pca}, \code{umap}, \code{tsne},
+#' \code{knetl}, \code{cgumap} (also \code{cgpca} / \code{cgmap}).
 #' @keywords internal
-.ic2_resolve_use <- function(x, modality = "rna", family = c("pca", "umap"), use = "auto") {
-  family <- match.arg(family)
+.ic2_resolve_use <- function(
+    x,
+    modality = "rna",
+    family = c("pca", "umap", "tsne", "knetl", "cgumap", "cgpca", "cgmap"),
+    use = "auto"
+) {
+  family <- match.arg(as.character(family)[1L], c(
+    "pca", "umap", "tsne", "knetl", "cgumap", "cgpca", "cgmap"
+  ))
   modality <- tolower(modality)
   u <- tolower(as.character(use %||% "auto")[1L])
   u <- sub("^reductions/", "", u)
   aligned_name <- paste0("aligned_", family)
   reds <- x@modalities[[modality]]$reductions
   has <- function(nm) !is.null(reds[[nm]])
+  hint_run <- function(nm) {
+    base <- sub("^aligned_", "", nm)
+    switch(
+      base,
+      pca = if (startsWith(nm, "aligned_")) "iba() / run.pca()" else "run.pca()",
+      umap = if (startsWith(nm, "aligned_")) "run.umap() after iba()" else "run.umap()",
+      tsne = if (startsWith(nm, "aligned_")) "run.tsne() after iba()" else "run.tsne()",
+      knetl = if (startsWith(nm, "aligned_")) "run.knetl() after iba()" else "run.knetl()",
+      cgumap = if (startsWith(nm, "aligned_")) "run.cgumap() after iba()" else "run.cgumap()",
+      cgpca = if (startsWith(nm, "aligned_")) "run.cgpca() after iba()" else "run.cgpca()",
+      cgmap = if (startsWith(nm, "aligned_")) "run.cgumap() / run.cgpca() after iba()" else
+        "run.cgumap() / run.cgpca()",
+      paste0("run.", base, "()")
+    )
+  }
   if (u %in% c("auto", "")) {
     if (has(aligned_name)) {
       name <- aligned_name
@@ -410,18 +434,13 @@ iba <- function(
     } else {
       stop(
         "No '", aligned_name, "' or '", family, "' reduction for modality '",
-        modality, "'. Run ", if (identical(family, "pca")) "run.pca()" else "run.umap()",
-        " first."
+        modality, "'. Run ", hint_run(family), " first."
       )
     }
   } else if (u %in% c(family, aligned_name)) {
     name <- u
     if (!has(name)) {
-      stop(
-        "No '", name, "' reduction. ",
-        if (identical(name, aligned_name)) "Run iba() first." else
-          paste0("Run ", if (identical(family, "pca")) "run.pca()" else "run.umap()", " first.")
-      )
+      stop("No '", name, "' reduction. Run ", hint_run(name), " first.")
     }
   } else {
     stop(
@@ -463,7 +482,7 @@ iba <- function(
     modality = "rna",
     allowed = c(
       "aligned_umap", "umap", "aligned_knetl", "knetl",
-      "aligned_tsne", "tsne", "cgumap", "ptumap", "cgmap",
+      "aligned_tsne", "tsne", "aligned_cgumap", "cgumap", "ptumap", "cgmap",
       "aligned_pca", "pca", "cgpca"
     )
 ) {
@@ -484,7 +503,7 @@ iba <- function(
   }
   prefer <- c(
     "aligned_umap", "umap", "aligned_knetl", "knetl",
-    "aligned_tsne", "tsne", "cgumap", "ptumap", "cgmap",
+    "aligned_tsne", "tsne", "aligned_cgumap", "cgumap", "ptumap", "cgmap",
     "aligned_pca", "pca", "cgpca"
   )
   for (cand in prefer) {

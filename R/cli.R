@@ -962,20 +962,24 @@
 
 .ic2_cli_cmd_run_cgumap <- function(args) {
   opts <- .ic2_cli_parse(args, defaults = list(
-    modality = "rna", dims = "1:3", scale = TRUE, cluster.weight = "1",
-    cluster.col = "cluster_id", center = TRUE, verbose = TRUE
+    modality = "rna", use = "auto", dims = "1:3", scale = TRUE,
+    cluster.weight = "1", cluster.col = "cluster_id", center = TRUE,
+    verbose = TRUE
   ))
   if (isTRUE(opts[["__help__"]])) {
     return(.ic2_cli_help(
       "Usage:   iCellR2 run.cgumap [options]\n\n",
-      "Options: -soda PATH -dims SPEC -cluster.col COL -cluster.weight N\n",
-      "         -scale BOOL -center BOOL -modality NAME -verbose BOOL\n"
+      "Options: -soda PATH -use auto|pca|aligned_pca -dims SPEC\n",
+      "         -cluster.col COL -cluster.weight N -scale BOOL -center BOOL\n",
+      "         -modality NAME -verbose BOOL\n",
+      "Notes:   use=auto prefers aligned_pca; out is cgumap or aligned_cgumap.\n"
     ))
   }
   .ic2_cli_mutate_soda(opts, function(obj) {
     run.cgumap(
       obj,
       modality = .ic2_cli_flag1(opts, "modality", "rna"),
+      use = .ic2_cli_flag1(opts, "use", "auto"),
       dims = .ic2_cli_as_dims(opts$dims, 1:3),
       scale = .ic2_cli_as_logical(opts$scale, TRUE),
       cluster.weight = .ic2_cli_as_num(opts$cluster.weight, 1),
@@ -993,9 +997,11 @@
   if (isTRUE(opts[["__help__"]])) {
     return(.ic2_cli_help(
       "Usage:   iCellR2 iclust [options]\n\n",
-      "Options: -soda PATH -data.type pca|umap -use auto|pca|aligned_pca\n",
+      "Options: -soda PATH -data.type pca|umap|tsne|knetl|aligned_*\n",
+      "         -use auto|pca|aligned_pca|umap|aligned_umap|\n",
+      "             tsne|aligned_tsne|knetl|aligned_knetl\n",
       "         -dims SPEC -sensitivity N -use.sketch BOOL -verbose BOOL\n",
-      "Notes:   use=auto prefers aligned_pca / aligned_umap when present.\n"
+      "Notes:   use=auto prefers aligned_<family> when present.\n"
     ))
   }
   .ic2_cli_mutate_soda(opts, function(obj) {
@@ -1875,8 +1881,9 @@
     return(.ic2_cli_help(
       "Usage:   iCellR2 cluster.plot [options]\n\n",
       "Options: -soda PATH\n",
-      "         -plot.type umap|pca|tsne|knetl|cgumap|cgpca|ptumap|\n",
-      "                   aligned_umap|aligned_tsne|aligned_knetl|...\n",
+      "         -plot.type umap|aligned_umap|pca|aligned_pca|\n",
+      "                   tsne|aligned_tsne|knetl|aligned_knetl|\n",
+      "                   cgumap|aligned_cgumap|cgpca|ptumap|...\n",
       "         -col.by clusters|Pseudotime|branch_id|...\n",
       "         -out FILE.png -width N -height N -dpi N\n",
       "         -interactive BOOL -out.name PREFIX (html) -verbose BOOL\n"
@@ -2019,27 +2026,31 @@
 
 .ic2_cli_cmd_gene_plot <- function(args) {
   opts <- .ic2_cli_parse(args, defaults = list(
-    modality = "rna", plot.type = "scatter", reduction = "umap",
+    modality = "rna", plot.type = "auto",
     interactive = FALSE, width = "12", height = "10", dpi = "300", verbose = TRUE
   ))
   if (isTRUE(opts[["__help__"]])) {
     return(.ic2_cli_help(
       "Usage:   iCellR2 gene.plot [options]\n\n",
       "Options: -soda PATH -gene A,B,C | -gene.file FILE\n",
-      "         -plot.type scatter|violin\n",
-      "         -reduction umap|pca|knetl|aligned_umap|aligned_knetl|cgumap|...\n",
-      "         -out FILE.png -interactive BOOL -out.name PREFIX\n"
+      "         -plot.type auto|umap|aligned_umap|pca|aligned_pca|\n",
+      "                    tsne|aligned_tsne|knetl|aligned_knetl|\n",
+      "                    cgumap|aligned_cgumap|violin|boxplot|barplot\n",
+      "         -out FILE.png -interactive BOOL -out.name PREFIX\n",
+      "Notes:   -reduction is deprecated; pass the embedding as -plot.type.\n"
     ))
   }
   genes <- .ic2_cli_genes(opts)
   if (!length(genes)) stop("provide -gene A,B,C or -gene.file FILE", call. = FALSE)
   obj <- .ic2_cli_open(opts)
+  ## Optional deprecated -reduction maps into plot.type inside gene.plot
+  red <- .ic2_cli_flag1(opts, "reduction", NULL)
   p <- gene.plot(
     obj,
     gene = genes,
     modality = .ic2_cli_flag1(opts, "modality", "rna"),
-    plot.type = .ic2_cli_flag1(opts, "plot.type", "scatter"),
-    reduction = .ic2_cli_flag1(opts, "reduction", "umap"),
+    plot.type = .ic2_cli_flag1(opts, "plot.type", "auto"),
+    reduction = red,
     interactive = .ic2_cli_as_logical(opts$interactive, FALSE),
     out.name = .ic2_cli_flag1(opts, "out.name", NULL),
     verbose = .ic2_cli_as_logical(opts$verbose, TRUE)

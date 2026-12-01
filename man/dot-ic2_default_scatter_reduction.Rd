@@ -8,7 +8,7 @@
   x,
   modality = "rna",
   allowed = c("aligned_umap", "umap", "aligned_knetl", "knetl", "aligned_tsne", "tsne",
-    "cgumap", "ptumap", "cgmap", "aligned_pca", "pca", "cgpca")
+    "aligned_cgumap", "cgumap", "ptumap", "cgmap", "aligned_pca", "pca", "cgpca")
 )
 }
 \description{
