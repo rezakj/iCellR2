@@ -3,7 +3,9 @@
 #' Writes an interactive HTML QC explorer (Plotly + embedded JS) so viewers
 #' can try \code{min.genes} / \code{min.umis} / \code{max.mito} cuts before
 #' calling \code{\link{cell.filter}}. Optionally also writes static
-#' publication exports.
+#' publication exports: classic 2x2 QC (UMI x genes, genes/cell, UMIs/cell,
+#' mito%/cell). Doublet diagnostics are not part of this entrypoint; filter
+#' doublets with \code{\link{cell.filter}} after \code{\link{run.doublets}}.
 #'
 #' @param x An \code{iCellR2} object (run \code{\link{qc.stats}} first).
 #' @param out.name Output path prefix (no extension), or a directory + stem.
@@ -77,14 +79,23 @@ qc.dashboard <- function(
   cond <- as.character(meta[[group.by]])
   cond[is.na(cond) | !nzchar(cond)] <- "all"
 
+  ## Robust QC numerics (avoid factor/character pitfalls; classic stats.plot
+  ## mapped y = UMIs for the UMI box - never nGenes).
+  qc_num <- function(x) {
+    if (is.factor(x)) x <- as.character(x)
+    as.numeric(x)
+  }
   df <- data.frame(
     cell_id = as.character(rownames(meta)),
     condition_id = cond,
-    nGenes = as.numeric(meta$nGenes),
-    UMIs = as.numeric(meta$UMIs),
-    mito.percent = as.numeric(meta$mito.percent),
+    nGenes = qc_num(meta[["nGenes"]]),
+    UMIs = qc_num(meta[["UMIs"]]),
+    mito.percent = qc_num(meta[["mito.percent"]]),
     stringsAsFactors = FALSE
   )
+  if (any(!is.finite(df$UMIs))) {
+    stop("Non-finite UMIs in cell_data; re-run qc.stats().")
+  }
   if ("cluster_id" %in% colnames(meta)) {
     df$cluster_id <- meta$cluster_id
   }
@@ -191,6 +202,13 @@ qc.dashboard <- function(
       colours = c("#E8E8E8", "#F4A582", "#B2182B"),
       name = "mito%"
     ) +
+    ggplot2::scale_y_continuous(
+      breaks = {
+        br <- pretty(lim_u, n = 5)
+        br[is.finite(br)]
+      },
+      labels = .ic2_qc_umi_labels
+    ) +
     ggplot2::coord_cartesian(xlim = lim_g, ylim = lim_u, expand = FALSE) +
     ggplot2::labs(
       title = "UMI  x  genes",
@@ -208,8 +226,10 @@ qc.dashboard <- function(
     title = "Genes / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   )
+  ## Classic stats.plot UMI box: y = UMIs (not nGenes), ylab =
+  ## "number of UMIs per cell", grouped by condition/sample.
   box_u <- .ic2_qc_dash_box(
-    df, yvar = "UMIs", ylab = "UMIs",
+    df, yvar = "UMIs", ylab = "number of UMIs per cell",
     title = "UMIs / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   )
@@ -218,7 +238,6 @@ qc.dashboard <- function(
     title = "Mito % / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   )
-
   header <- sprintf(
     "QC metrics    |    %s cells    |    %s sample%s",
     format(nrow(df), big.mark = ","),
@@ -230,13 +249,13 @@ qc.dashboard <- function(
   height <- max(as.numeric(height), 8.5)
 
   if (requireNamespace("ggpubr", quietly = TRUE)) {
-    # 2 x 2: scatter spans conceptually top-left; three boxes fill rest  - 
-    # layout: scatter | genes ; UMIs | mito
+    # Classic 2 x 2: scatter | genes ; UMIs | mito.
+    # align="none" keeps independent y-scales (UMIs must not sync with nGenes/mito).
     grob <- ggpubr::ggarrange(
       p_scatter, box_n,
       box_u, box_m,
       ncol = 2, nrow = 2,
-      align = "hv"
+      align = "none"
     )
     grob <- ggpubr::annotate_figure(
       grob,
@@ -265,6 +284,23 @@ qc.dashboard <- function(
     stop("Unsupported static format: ", format)
   }
   invisible(file)
+}
+
+#' Integer / comma labels for raw UMI counts (classic stats.plot style).
+#' @keywords internal
+.ic2_qc_umi_labels <- function(x) {
+  x <- as.numeric(x)
+  out <- rep(NA_character_, length(x))
+  ok <- is.finite(x)
+  if (any(ok)) {
+    out[ok] <- format(
+      round(x[ok]),
+      big.mark = ",",
+      scientific = FALSE,
+      trim = TRUE
+    )
+  }
+  out
 }
 
 #' Shared modern open-axis theme; tweaks x labels for many conditions.
@@ -378,6 +414,21 @@ qc.dashboard <- function(
     theme_qc +
     ggplot2::theme(legend.position = "none")
 
+  ## Keep UMI y-scale independent and readable (raw counts, not nGenes).
+  if (identical(yvar, "UMIs")) {
+    yv <- as.numeric(df[[yvar]])
+    yv <- yv[is.finite(yv)]
+    umi_breaks <- if (length(yv)) {
+      br <- pretty(range(yv), n = 5)
+      br[is.finite(br)]
+    } else {
+      ggplot2::waiver()
+    }
+    p <- p + ggplot2::scale_y_continuous(
+      breaks = umi_breaks,
+      labels = .ic2_qc_umi_labels
+    )
+  }
   if (!is.null(cut) && is.finite(cut)) {
     p <- p + ggplot2::geom_hline(
       yintercept = cut, colour = "#C43C3C", linetype = 2, linewidth = 0.55
@@ -403,8 +454,9 @@ qc.dashboard <- function(
     max_mito = list(min = 0, max = 0.25, step = 0.005)
   )
 
+  qc_cols <- c("cell_id", "condition_id", "nGenes", "UMIs", "mito.percent")
   payload <- list(
-    qc = df[, c("cell_id", "condition_id", "nGenes", "UMIs", "mito.percent")],
+    qc = df[, qc_cols, drop = FALSE],
     condition_order = as.list(.ic2_qc_dash_cond_levels(df$condition_id)),
     qc_filters = list(
       defaults = list(
@@ -501,7 +553,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <div class="controls">
     <div><span class="keep" id="keep-pill"> - </span>
       <button class="dl" id="reset" type="button" style="margin-left:8px">Reset defaults</button></div>
-    <div class="sliders">
+    <div class="sliders" id="slider-row">
       <div><label>min.genes <b id="v-g">200</b></label><input id="min-genes" type="range"/></div>
       <div><label>min.umis <b id="v-u">500</b></label><input id="min-umis" type="range"/></div>
       <div><label>max.mito <b id="v-m">0.10</b></label><input id="max-mito" type="range"/></div>
@@ -633,8 +685,12 @@ window.SODA_DASH = ',
   const sG=setup("min-genes","min_genes",F.defaults.min_genes);
   const sU=setup("min-umis","min_umis",F.defaults.min_umis);
   const sM=setup("max-mito","max_mito",F.defaults.max_mito);
-  function filt(){return{min_genes:+sG.value,min_umis:+sU.value,max_mito:+sM.value};}
-  function ok(r,f){return r.nGenes>=f.min_genes&&r.UMIs>=f.min_umis&&r["mito.percent"]<=f.max_mito;}
+  function filt(){
+    return {min_genes:+sG.value,min_umis:+sU.value,max_mito:+sM.value};
+  }
+  function ok(r,f){
+    return r.nGenes>=f.min_genes&&r.UMIs>=f.min_umis&&r["mito.percent"]<=f.max_mito;
+  }
   function ax(){const t=theme(); return {tickfont:{color:t.mute,size:10},showgrid:true,gridcolor:t.grid,zeroline:false,linecolor:t.ink,ticks:"outside"};}
   function axOpen(){const t=theme(); return {tickfont:{color:t.mute,size:10},showgrid:false,zeroline:false,linecolor:t.ink,ticks:"outside", mirror:false};}
   function hexAlpha(hex,a){
@@ -684,21 +740,22 @@ window.SODA_DASH = ',
   function drawBoxes(f){
     const t=theme();
     const xAngle=nCond>8?60:nCond>5?35:0;
-    [["box-g","nGenes","Genes / cell",f.min_genes],
-     ["box-u","UMIs","UMIs / cell",f.min_umis],
-     ["box-m","mito.percent","Mito % / cell",f.max_mito]].forEach(([el,metric,title,cut])=>{
+    const boxes=[["box-g","nGenes","Genes / cell","nGenes",f.min_genes],
+     ["box-u","UMIs","UMIs / cell","number of UMIs per cell",f.min_umis],
+     ["box-m","mito.percent","Mito % / cell","mito.percent",f.max_mito]];
+    boxes.forEach(([el,metric,title,ylab,cut])=>{
       Plotly.react(el, boxTraces(metric), Object.assign({}, baseLayout(), {
         title:{text:title+(single?"  |  single sample":"  |  by sample"), font:{size:14}, x:0, xanchor:"left"},
         showlegend:false,
         violingap:0.15,
         violinmode:"group",
-        yaxis:Object.assign({title:metric}, axOpen()),
+        yaxis:Object.assign({title:ylab, separatethousands:true}, axOpen()),
         xaxis:Object.assign({
           type:"category", categoryorder:"array", categoryarray:order,
           tickangle:xAngle
         }, axOpen()),
         shapes:[{type:"line", y0:cut, y1:cut, x0:0, x1:1, xref:"paper", line:{color:t.cut, width:1.3, dash:"dot"}}],
-        margin:{l:52,r:12,t:40,b:xAngle?70:48}
+        margin:{l:58,r:12,t:40,b:xAngle?70:48}
       }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_"+el,height:800,width:1000,scale:2}}));
     });
   }
@@ -708,7 +765,8 @@ window.SODA_DASH = ',
     document.getElementById("v-g").textContent=Math.round(f.min_genes);
     document.getElementById("v-u").textContent=Math.round(f.min_umis);
     document.getElementById("v-m").textContent=f.max_mito.toFixed(3);
-    document.getElementById("cmd").textContent="cell.filter(obj, min.genes="+Math.round(f.min_genes)+", min.umis="+Math.round(f.min_umis)+", max.mito="+(+f.max_mito.toFixed(3))+")";
+    let cmd="cell.filter(obj, min.genes="+Math.round(f.min_genes)+", min.umis="+Math.round(f.min_umis)+", max.mito="+(+f.max_mito.toFixed(3))+")";
+    document.getElementById("cmd").textContent=cmd;
     const keep=[], fail=[]; qc.forEach(r=>(ok(r,f)?keep:fail).push(r));
     document.getElementById("keep-pill").innerHTML="Preview pass <b>"+keep.length.toLocaleString()+"</b> / "+qc.length.toLocaleString()+" ("+((100*keep.length)/qc.length).toFixed(1)+"%)";
     const tb=document.querySelector("#tbl tbody"); tb.innerHTML="";
@@ -771,7 +829,10 @@ window.SODA_DASH = ',
   });
 
   ["min-genes","min-umis","max-mito"].forEach(id=>document.getElementById(id).addEventListener("input", update));
-  document.getElementById("reset").onclick=()=>{sG.value=F.defaults.min_genes; sU.value=F.defaults.min_umis; sM.value=F.defaults.max_mito; update();};
+  document.getElementById("reset").onclick=()=>{
+    sG.value=F.defaults.min_genes; sU.value=F.defaults.min_umis; sM.value=F.defaults.max_mito;
+    update();
+  };
   update();
 })();
 </script>

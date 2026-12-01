@@ -8,8 +8,8 @@
 run.clustering(
   x,
   modality = "rna",
-  reduction = c("pca", "umap", "tsne", "knetl"),
   use = "auto",
+  reduction = NULL,
   data.type = NULL,
   dims = NULL,
   method = c("louvain", "phenograph", "kmeans"),
@@ -30,8 +30,8 @@ run.clustering(
 iclust(
   x,
   modality = "rna",
-  reduction = c("pca", "umap", "tsne", "knetl"),
   use = "auto",
+  reduction = NULL,
   data.type = NULL,
   dims = NULL,
   method = c("louvain", "phenograph", "kmeans"),
@@ -54,18 +54,17 @@ iclust(
 
 \item{modality}{Modality. Default \code{"rna"}.}
 
-\item{reduction}{Embedding family when \code{use = "auto"}:
-\code{"pca"} (default), \code{"umap"}, \code{"tsne"}, or \code{"knetl"}.
-Alias: \code{data.type} (classic \code{iclust} name).}
-
 \item{use}{Which stored embedding to cluster on.
-\code{"auto"} (default) prefers \code{aligned_<reduction>} when present.
-Explicit: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
-\code{"aligned_pca"}, \code{"tsne"}, \code{"aligned_tsne"},
+\code{"auto"} (default) prefers \code{aligned_pca} when present,
+otherwise \code{pca}. Explicit: \code{"umap"}, \code{"aligned_umap"},
+\code{"pca"}, \code{"aligned_pca"}, \code{"tsne"}, \code{"aligned_tsne"},
 \code{"knetl"}, \code{"aligned_knetl"} (also \code{reductions/...} forms).}
 
-\item{data.type}{Alias for an embedding / family name (classic
-\code{iclust}); see \code{use} / \code{reduction}.}
+\item{reduction}{\strong{Deprecated.} Prefer \code{use}. If supplied while
+\code{use = "auto"}, mapped to \code{use} with a warning.}
+
+\item{data.type}{Classic \code{iclust} alias for \code{use} (same embedding
+names). Applied when \code{use} is still \code{"auto"}.}
 
 \item{dims}{Dimensions to use. Default: \code{opt.pcs} for PCA, all
 components otherwise.}
@@ -124,9 +123,9 @@ SODA). Use \code{\link{cluster.plot}} to visualize.
 }
 \examples{
 \dontrun{
-obj <- iclust(obj)                              # Louvain on PCA
+obj <- iclust(obj)                              # auto: aligned_pca / pca
 obj <- run.clustering(obj, method = "louvain", k = 40)
-obj <- iclust(obj, data.type = "umap", dims = 1:2, sensitivity = 30)
+obj <- iclust(obj, use = "umap", dims = 1:2, sensitivity = 30)
 obj <- iclust(obj, use = "aligned_umap", dims = 1:2)
 obj <- iclust(obj, use = "knetl")
 obj <- iclust(obj, use = "aligned_tsne", dims = 1:2)

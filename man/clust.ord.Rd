@@ -6,19 +6,23 @@
 \usage{
 clust.ord(
   x = NULL,
-  top.rank = 500L,
+  gene.model = TRUE,
   dist.method = "euclidean",
   clust.method = "complete",
   how.to.order = c("distance", "random"),
   modality = "rna",
+  assay.name = NULL,
+  chunk.size = 200000L,
   verbose = TRUE
 )
 }
 \arguments{
 \item{x}{An \code{iCellR2} object with \code{cluster_id}.}
 
-\item{top.rank}{Genes (by mean across clusters) used for the dendrogram.
-Default \code{500}.}
+\item{gene.model}{Feature set for distance ordering. \code{TRUE}
+(default) uses \code{x@modalities[[modality]]$gene.model} /
+\code{x@misc$gene.model} (or the SODA gene-model table). A character
+vector of feature ids is also accepted.}
 
 \item{dist.method}{Distance for cluster-average profiles.}
 
@@ -28,6 +32,11 @@ Default \code{500}.}
 
 \item{modality}{Modality for averages / metadata. Default \code{"rna"}.}
 
+\item{assay.name}{Assay for averages; default active assay.}
+
+\item{chunk.size}{Cells per HDF5 read when averaging. Default
+\code{200000}.}
+
 \item{verbose}{Progress style.}
 }
 \value{
@@ -36,6 +45,15 @@ Updated \code{iCellR2} with remapped \code{cluster_id}.
 \description{
 Relabels \code{cluster_id} either randomly or by hierarchical clustering
 of per-cluster average expression (pseudotime-ish order along the
-dendrogram). Requires \code{\link{clust.avg.exp}} for
-\code{how.to.order = "distance"} (runs it automatically if missing).
+dendrogram). For \code{how.to.order = "distance"}, averages only
+\code{gene.model} / HVG features (from \code{\link{make.gene.model}}) so
+large SODAs stay fast.
+}
+\examples{
+\dontrun{
+obj <- make.gene.model(obj)
+obj <- clust.ord(obj)                          # HVGs from gene.model
+obj <- clust.ord(obj, gene.model = my_genes)
+}
+
 }

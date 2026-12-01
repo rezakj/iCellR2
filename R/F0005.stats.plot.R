@@ -2,11 +2,14 @@
 #'
 #' Replaces the older single-panel \code{stats.plot} helpers with the unified
 #' QC dashboard: an interactive HTML filter explorer (default) and optional
-#' static multi-panel exports matching the publication figure.
+#' static multi-panel exports matching the publication figure (classic 2x2:
+#' UMI x genes, genes/cell, UMIs/cell, mito%/cell).
 #'
 #' Run \code{\link{qc.stats}} first. This is a thin wrapper around
 #' \code{\link{qc.dashboard}} so existing pipelines can keep calling
-#' \code{stats.plot()}.
+#' \code{stats.plot()}. Doublet scores from \code{\link{run.doublets}} are
+#' not plotted here; use \code{\link{cell.filter}} (or
+#' \code{gene.plot(gene = "meta:doublet.score")}) for doublet QC.
 #'
 #' @inheritParams qc.dashboard
 #' @param interactive Logical. If \code{TRUE} (default) and \code{format} is
