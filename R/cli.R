@@ -2026,29 +2026,31 @@
 
 .ic2_cli_cmd_gene_plot <- function(args) {
   opts <- .ic2_cli_parse(args, defaults = list(
-    modality = "rna", plot.type = "scatter", reduction = "umap",
+    modality = "rna", plot.type = "auto",
     interactive = FALSE, width = "12", height = "10", dpi = "300", verbose = TRUE
   ))
   if (isTRUE(opts[["__help__"]])) {
     return(.ic2_cli_help(
       "Usage:   iCellR2 gene.plot [options]\n\n",
       "Options: -soda PATH -gene A,B,C | -gene.file FILE\n",
-      "         -plot.type scatter|violin\n",
-      "         -reduction umap|aligned_umap|pca|aligned_pca|\n",
+      "         -plot.type auto|umap|aligned_umap|pca|aligned_pca|\n",
       "                    tsne|aligned_tsne|knetl|aligned_knetl|\n",
-      "                    cgumap|aligned_cgumap|...\n",
-      "         -out FILE.png -interactive BOOL -out.name PREFIX\n"
+      "                    cgumap|aligned_cgumap|violin|boxplot|barplot\n",
+      "         -out FILE.png -interactive BOOL -out.name PREFIX\n",
+      "Notes:   -reduction is deprecated; pass the embedding as -plot.type.\n"
     ))
   }
   genes <- .ic2_cli_genes(opts)
   if (!length(genes)) stop("provide -gene A,B,C or -gene.file FILE", call. = FALSE)
   obj <- .ic2_cli_open(opts)
+  ## Optional deprecated -reduction maps into plot.type inside gene.plot
+  red <- .ic2_cli_flag1(opts, "reduction", NULL)
   p <- gene.plot(
     obj,
     gene = genes,
     modality = .ic2_cli_flag1(opts, "modality", "rna"),
-    plot.type = .ic2_cli_flag1(opts, "plot.type", "scatter"),
-    reduction = .ic2_cli_flag1(opts, "reduction", "umap"),
+    plot.type = .ic2_cli_flag1(opts, "plot.type", "auto"),
+    reduction = red,
     interactive = .ic2_cli_as_logical(opts$interactive, FALSE),
     out.name = .ic2_cli_flag1(opts, "out.name", NULL),
     verbose = .ic2_cli_as_logical(opts$verbose, TRUE)

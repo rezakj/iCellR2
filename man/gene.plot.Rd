@@ -12,9 +12,9 @@ gene.plot(
   assay.name = NULL,
   transform = c("auto", "none", "log2p1", "log1p"),
   scale.rows = TRUE,
-  reduction = "auto",
+  reduction = NULL,
   dims = 1:2,
-  plot.type = c("scatter", "violin", "boxplot", "barplot"),
+  plot.type = "auto",
   cell.size = 0.2,
   cell.color = "black",
   jitter.width = 0.15,
@@ -57,26 +57,24 @@ Internal SODA names: \code{"counts"}, \code{"data"},
 not \code{"scale.data"}, else \code{"none"}. Or set explicitly.}
 
 \item{scale.rows}{If \code{TRUE} (default), z-score each gene across
-plotted cells after \code{transform}. Used for scatter feature plots
+plotted cells after \code{transform}. Used for embedding feature plots
 only. Violin, box, and bar keep the transformed expression
 (\code{log2(x+1)} by default) so the axis does not go below zero.
 Ignored when assay is already \code{"scale.data"}.}
 
-\item{reduction}{Reduction for scatter. Default \code{"auto"} follows
-\code{active_reduction} / prefers \code{aligned_umap} when present
-(same rule as \code{\link{cluster.plot}}). Explicit:
-\code{"umap"}, \code{"aligned_umap"}, \code{"pca"}, \code{"aligned_pca"},
-\code{"tsne"}, \code{"aligned_tsne"}, \code{"knetl"}, \code{"aligned_knetl"},
-\code{"cgumap"}, \code{"aligned_cgumap"}, plus \code{"cgpca"},
-\code{"ptumap"}, and legacy \code{"cgmap"}.
-Ignored for violin / box / bar.}
+\item{reduction}{\strong{Deprecated.} Prefer \code{plot.type} for the
+embedding name. If supplied with an embedding / \code{"auto"} /
+\code{"scatter"} \code{plot.type}, mapped to \code{plot.type} with a
+warning. Ignored for violin / box / bar.}
 
-\item{dims}{Dimensions for scatter (length 2). Default \code{1:2}.}
+\item{dims}{Dimensions for embedding scatter (length 2). Default \code{1:2}.}
 
-\item{plot.type}{\code{"scatter"} (default), \code{"violin"},
-\code{"boxplot"} (jitter + violin + box + mean), or \code{"barplot"}
-(mean +/- SD whiskers). Aliases: \code{"box"}, \code{"bar"}.
-Heatmap-style plots are separate helpers and are unchanged.}
+\item{plot.type}{Embedding name for a feature scatter (default
+\code{"auto"} = active / preferred reduction, same rule as
+\code{\link{cluster.plot}}), or \code{"violin"}, \code{"boxplot"},
+\code{"barplot"}. Aliases: \code{"scatter"} / \code{"scatterplot"}
+-> \code{"auto"}; \code{"box"} -> \code{"boxplot"}; \code{"bar"} ->
+\code{"barplot"}.}
 
 \item{cell.size}{Point size (scatter / boxplot jitter). Default \code{0.2}
 for scatter; boxplot jitter uses the same argument (try \code{0.4}).}
@@ -103,13 +101,13 @@ Default \code{0.15}.}
 Default \code{500000}.}
 
 \item{scale.color}{Clip expression color scale to quantiles
-\code{c(low, high)} in \eqn{[0,1]} (scatter only). Default
+\code{c(low, high)} in \eqn{[0,1]} (embedding scatter only). Default
 \code{c(0.01, 0.99)}. Set \code{NULL} to disable.}
 
 \item{colors}{Two-color gradient for scatter (low, high).
 Default \code{c("grey", "red")}.}
 
-\item{interactive}{If \code{TRUE}, return plotly (scatter only).}
+\item{interactive}{If \code{TRUE}, return plotly (embedding scatter only).}
 
 \item{out.name}{Optional HTML stem when interactive.}
 
@@ -123,12 +121,18 @@ Default \code{c("grey", "red")}.}
 A ggplot or plotly widget.
 }
 \description{
-Slim plotting helper in the spirit of \code{\link{cluster.plot}}:
+Same \code{plot.type} style as \code{\link{cluster.plot}} for embeddings,
+plus distribution charts:
 \itemize{
-\item \code{plot.type = "scatter"}  -  color cells on UMAP/PCA/KNetL/... by expression
-\item \code{plot.type = "violin"}  -  violin by \code{cluster_id}
-\item \code{plot.type = "boxplot"}  -  soft violin with a narrow white box
-\item \code{plot.type = "barplot"}  -  mean bars with SD whiskers by cluster
+\item Embeddings (scatter by expression): \code{"umap"},
+\code{"aligned_umap"}, \code{"pca"}, \code{"aligned_pca"},
+\code{"tsne"}, \code{"aligned_tsne"}, \code{"knetl"},
+\code{"aligned_knetl"}, \code{"cgumap"}, \code{"aligned_cgumap"}
+(also \code{"auto"}, \code{"cgpca"}, \code{"ptumap"}, legacy
+\code{"cgmap"}; alias \code{"scatter"} = \code{"auto"})
+\item \code{"violin"}  -  violin by \code{cluster_id}
+\item \code{"boxplot"}  -  soft violin with a narrow white box
+\item \code{"barplot"}  -  mean bars with SD whiskers by cluster
 }
 Genes are streamed from the on-disk assay for the plotted cell sample
 only (\code{max.cells}); the full matrix is never densified.
@@ -138,8 +142,9 @@ only (\code{max.cells}); the full matrix is never densified.
 gene.plot(obj, gene = "CD3D")                          # active / aligned UMAP
 gene.plot(obj, gene = "CD3D", data.type = "raw.data")
 gene.plot(obj, gene = "CD3D", data.type = "imputed.data")
-gene.plot(obj, gene = c("CD3D", "MS4A1"), reduction = "umap")
-gene.plot(obj, gene = "CD3D", reduction = "knetl")
+gene.plot(obj, gene = c("CD3D", "MS4A1"), plot.type = "umap")
+gene.plot(obj, gene = "CD3D", plot.type = "knetl")
+gene.plot(obj, gene = "CD3D", plot.type = "aligned_cgumap")
 gene.plot(obj, gene = "CD3D", plot.type = "violin")
 gene.plot(obj, gene = "CD3D", plot.type = "boxplot")
 gene.plot(obj, gene = "CD3D", plot.type = "barplot")

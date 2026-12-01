@@ -1,3 +1,11 @@
+# iCellR2 2.0.18
+
+* `gene.plot` matches `cluster.plot`: choose embeddings with `plot.type`
+  (`umap`, `aligned_umap`, `pca`, `aligned_pca`, `tsne`, `aligned_tsne`,
+  `knetl`, `aligned_knetl`, `cgumap`, `aligned_cgumap`, or `auto`) and
+  distribution charts with `plot.type = "violin"|"boxplot"|"barplot"`.
+  Deprecated `reduction=` still maps to `plot.type` with a warning.
+
 # iCellR2 2.0.17
 
 * `cluster.plot` / `gene.plot` scatter reductions include `aligned_cgumap`
