@@ -89,7 +89,6 @@ run.clustering <- function(
     "umap", "aligned_umap", "pca", "aligned_pca",
     "tsne", "aligned_tsne", "knetl", "aligned_knetl"
   )
-  use_ok <- c("auto", clust_emb)
 
   .ic2_clust_norm_emb <- function(val, arg) {
     v <- tolower(sub("^reductions/", "", as.character(val %||% "")[1L]))
