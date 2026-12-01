@@ -124,14 +124,15 @@ Neighbors:
 \item \strong{Larger \eqn{n}} + Euclidean: chunked \pkg{FNN}
 \code{get.knnx} (exact Euclidean kNN; no \eqn{n \times n} matrix).
 Neighbor index/distances may be streamed to SODA
-\code{graphs/knetl/}. Edge weights are true Euclidean distances
-(not the classic \code{D[MyOrd]} quirk).
+\code{graphs/knetl/<source>/} (e.g. \code{graphs/knetl/pca},
+\code{graphs/knetl/aligned_pca}). Edge weights are true Euclidean
+distances (not the classic \code{D[MyOrd]} quirk).
 \item Non-Euclidean distances above the full-dist threshold are refused.
 }
 
 Same-math speedups (do not change the algorithm): parallel chunked FNN
 via \code{n_threads}, preallocated edge buffers, integer-vertex igraph
-construction, SODA knn reuse when n/k match. At atlas scale
+construction, SODA knn reuse when n/k/source match. At atlas scale
 (\eqn{n \sim 10^6}, \code{zoom = 400}) \code{layout_nicely} on
 \eqn{\sim n\cdot(\mathrm{zoom}-1)} edges remains day-scale -- that cost is
 inherent to classic math, not an ANN tradeoff.
