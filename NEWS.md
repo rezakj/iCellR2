@@ -1,3 +1,9 @@
+# iCellR2 2.0.33
+
+* `clust.ord`: drop `top.rank`; order by distance on `gene.model` HVGs
+  (or a character gene vector). Averages only those features (fast on
+  large SODAs). `clust.avg.exp` gains optional `features=`.
+
 # iCellR2 2.0.32
 
 * `doublets.plot`: annotate call threshold and % called (from labels /

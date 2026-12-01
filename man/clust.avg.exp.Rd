@@ -8,6 +8,7 @@ clust.avg.exp(
   x = NULL,
   modality = "rna",
   assay.name = NULL,
+  features = NULL,
   conds.to.avg = NULL,
   low.cell.filt = 5L,
   rounding.digits = 4L,
@@ -23,6 +24,10 @@ clust.avg.exp(
 \item{modality}{Modality. Default \code{"rna"}.}
 
 \item{assay.name}{Assay to average; default active assay.}
+
+\item{features}{Optional gene / feature ids to average. Default
+\code{NULL} (all genes in the assay). Restricting features (e.g. to
+\code{gene.model}) is much faster on large SODAs.}
 
 \item{conds.to.avg}{Optional character vector of \code{condition_id}
 values to include. Default \code{NULL} (all cells).}
@@ -49,6 +54,7 @@ Streams the chosen assay from SODA and computes per-gene means for each
 \examples{
 \dontrun{
 obj <- clust.avg.exp(obj)
+obj <- clust.avg.exp(obj, features = obj@misc$gene.model)
 head(obj@misc$clust.avg)
 }
 
