@@ -15,13 +15,16 @@
 #'   \item mitochondrial fraction (\code{mito.percent})
 #'   \item genes per cell (\code{nGenes})
 #'   \item UMIs per cell (\code{UMIs})
+#'   \item optional doublet score / called-doublet gates (after
+#'         \code{\link{run.doublets}})
 #'   \item explicit cell ids to drop or keep
 #'   \item optional gene expression gate (OR across genes): keep cells with
 #'         expression \eqn{\ge} \code{filter.by.gene.exp.min} for at least
 #'         one listed gene (evaluated in chunks on disk)
 #' }
 #'
-#' Run \code{\link{qc.stats}} before mito / nGenes / UMI filters.
+#' Run \code{\link{qc.stats}} before mito / nGenes / UMI filters. Run
+#' \code{\link{run.doublets}} before doublet score / call filters.
 #'
 #' @param x An object of class \code{iCellR2}.
 #' @param modality Modality to filter. Default \code{"rna"}.
@@ -30,6 +33,13 @@
 #' @param min.mito,max.mito Allowed mitochondrial fraction range.
 #' @param min.genes,max.genes Allowed genes-per-cell range.
 #' @param min.umis,max.umis Allowed UMI-per-cell range.
+#' @param max.doublet.score Optional upper bound on
+#'   \code{cell_data$doublet.score}. Default \code{NULL} (no score gate;
+#'   \code{\link{run.doublets}} not required). When set, cells with
+#'   score \eqn{\le} this value are kept.
+#' @param remove.called.doublets If \code{TRUE}, drop cells whose
+#'   \code{cell_data$doublet} call equals \code{"doublet"} (case-insensitive).
+#'   Default \code{FALSE}. Requires \code{\link{run.doublets}} first.
 #' @param filter.by.cell.id Optional character vector of cell ids to remove.
 #' @param keep.cell.id Optional character vector of cell ids to retain
 #'   (mutually exclusive with \code{filter.by.cell.id}).
@@ -61,6 +71,10 @@
 #'   max.genes = 6000,
 #'   min.umis = 500
 #' )
+#' # after run.doublets():
+#' obj <- cell.filter(obj, max.doublet.score = 0.5)
+#' obj <- cell.filter(obj, remove.called.doublets = TRUE)
+#' obj <- cell.filter(obj, max.doublet.score = 0.5, remove.called.doublets = TRUE)
 #' obj <- norm.data(obj)   # writes "data" with filtered cells only
 #' }
 #'
@@ -75,6 +89,8 @@ cell.filter <- function(
     max.genes = Inf,
     min.umis = 0,
     max.umis = Inf,
+    max.doublet.score = NULL,
+    remove.called.doublets = FALSE,
     filter.by.cell.id = NULL,
     keep.cell.id = NULL,
     filter.by.gene = NULL,
@@ -140,6 +156,51 @@ cell.filter <- function(
     .ic2_step(rep, paste0(
       "[QC gates] mito [", min.mito, ", ", max.mito, "]  genes [",
       min.genes, ", ", max.genes, "]  UMIs [", min.umis, ", ", max.umis, "]"
+    ))
+    .ic2_step(rep, paste0(
+      "  after QC: ", .ic2_fmt_num(sum(keep)), " / ", .ic2_fmt_num(n0), " cells"
+    ))
+  }
+
+  ## Optional doublet gates (defaults: off — run.doublets not required).
+  remove.called.doublets <- isTRUE(remove.called.doublets)
+  use_score_gate <- !is.null(max.doublet.score)
+  if (use_score_gate) {
+    max.doublet.score <- as.numeric(max.doublet.score)[1L]
+    if (!is.finite(max.doublet.score)) {
+      stop("'max.doublet.score' must be a finite numeric when not NULL.")
+    }
+    if (!"doublet.score" %in% colnames(cd)) {
+      stop(
+        "cell_data$doublet.score is missing. Run run.doublets() first ",
+        "before filtering with max.doublet.score."
+      )
+    }
+    scores <- as.numeric(cd[["doublet.score"]])
+    before <- sum(keep)
+    pass_score <- is.finite(scores) & scores <= max.doublet.score
+    keep <- keep & pass_score
+    .ic2_step(rep, paste0(
+      "[Doublet] max.doublet.score <= ", max.doublet.score, ": removed ",
+      .ic2_fmt_num(before - sum(keep)),
+      "  (kept ", .ic2_fmt_num(sum(keep)), " / ", .ic2_fmt_num(n0), ")"
+    ))
+  }
+
+  if (remove.called.doublets) {
+    if (!"doublet" %in% colnames(cd)) {
+      stop(
+        "cell_data$doublet is missing. Run run.doublets() first ",
+        "before filtering with remove.called.doublets = TRUE."
+      )
+    }
+    call <- tolower(trimws(as.character(cd[["doublet"]])))
+    before <- sum(keep)
+    keep <- keep & !(call == "doublet")
+    .ic2_step(rep, paste0(
+      "[Doublet] remove.called.doublets: removed ",
+      .ic2_fmt_num(before - sum(keep)), " called doublets",
+      "  (kept ", .ic2_fmt_num(sum(keep)), " / ", .ic2_fmt_num(n0), ")"
     ))
   }
 
@@ -324,6 +385,8 @@ cell.filter <- function(
     max.genes = max.genes,
     min.umis = min.umis,
     max.umis = max.umis,
+    max.doublet.score = if (use_score_gate) max.doublet.score else NA_real_,
+    remove.called.doublets = remove.called.doublets,
     filter.by.gene = filter.by.gene,
     filter.by.gene.exp.min = filter.by.gene.exp.min,
     update.assay = update.assay,
@@ -340,6 +403,8 @@ cell.filter <- function(
       assay.name = assay.name,
       new.assay.name = new.assay.name,
       update.assay = update.assay,
+      max.doublet.score = if (use_score_gate) max.doublet.score else NULL,
+      remove.called.doublets = remove.called.doublets,
       chunk.size = chunk.size
     ),
     outputs = list(n_before = n0, n_after = n_keep, n_removed = n_drop)

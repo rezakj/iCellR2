@@ -72,7 +72,7 @@
     "         qc.stats          QC metrics into SODA cell metadata\n",
     "         run.doublets      artificial-pair doublet scores / calls\n",
     "         stats.plot        QC stats plots (png/html)\n",
-    "         cell.filter       filter cells by mito / genes / UMIs\n",
+    "         cell.filter       filter cells by mito / genes / UMIs / doublets\n",
     "         down.sample       downsample cells by group\n",
     "         hto.anno          demultiplex hashtag oligos (HTO)\n",
     "         norm.data         normalize assay\n",
@@ -687,6 +687,7 @@
   opts <- .ic2_cli_parse(args, defaults = list(
     modality = "rna", min.mito = "0", max.mito = "1", min.genes = "0",
     max.genes = "Inf", min.umis = "0", max.umis = "Inf",
+    remove.called.doublets = FALSE,
     update.assay = FALSE, set.active = TRUE, overwrite = TRUE, verbose = TRUE
   ))
   if (isTRUE(opts[["__help__"]])) {
@@ -694,9 +695,15 @@
       "Usage:   iCellR2 cell.filter [options]\n\n",
       "Options: -soda PATH -modality NAME -assay.name NAME\n",
       "         -min.mito N -max.mito N -min.genes N -max.genes N\n",
-      "         -min.umis N -max.umis N -update.assay BOOL -verbose BOOL\n"
+      "         -min.umis N -max.umis N\n",
+      "         -max.doublet.score N -remove.called.doublets BOOL\n",
+      "         -update.assay BOOL -verbose BOOL\n",
+      "Notes:   Doublet gates require run.doublets first; omit them to\n",
+      "         keep the classic mito / genes / UMI filter only.\n"
     ))
   }
+  max_dbl <- .ic2_cli_flag1(opts, "max.doublet.score", NULL)
+  if (!is.null(max_dbl) && identical(tolower(max_dbl), "null")) max_dbl <- NULL
   .ic2_cli_mutate_soda(opts, function(obj) {
     cell.filter(
       obj,
@@ -714,6 +721,8 @@
         mu <- .ic2_cli_flag1(opts, "max.umis", "Inf")
         if (identical(mu, "Inf")) Inf else as.numeric(mu)
       },
+      max.doublet.score = if (is.null(max_dbl)) NULL else as.numeric(max_dbl),
+      remove.called.doublets = .ic2_cli_as_logical(opts$remove.called.doublets, FALSE),
       update.assay = .ic2_cli_as_logical(opts$update.assay, FALSE),
       set.active = .ic2_cli_as_logical(opts$set.active, TRUE),
       overwrite = .ic2_cli_as_logical(opts$overwrite, TRUE),

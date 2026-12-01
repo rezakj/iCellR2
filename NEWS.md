@@ -1,3 +1,12 @@
+# iCellR2 2.0.25
+
+* `cell.filter`: optional `max.doublet.score` and
+  `remove.called.doublets` (defaults `NULL` / `FALSE` — no change for
+  existing workflows; `run.doublets` not required unless these are set).
+  Score gate keeps `doublet.score <=` threshold; call gate drops
+  case-insensitive `"doublet"`. Both AND with mito / genes / UMI gates.
+  Clear errors if the needed columns are missing. CLI flags added.
+
 # iCellR2 2.0.24
 
 * `stats.plot` / `qc.dashboard`: when `doublet.score` is present, append
