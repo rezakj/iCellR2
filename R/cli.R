@@ -72,6 +72,7 @@
     "         qc.stats          QC metrics into SODA cell metadata\n",
     "         run.doublets      artificial-pair doublet scores / calls\n",
     "         stats.plot        QC stats plots (png/html)\n",
+    "         doublets.plot     doublet score panels (png/html)\n",
     "         cell.filter       filter cells by mito / genes / UMIs / doublets\n",
     "         down.sample       downsample cells by group\n",
     "         hto.anno          demultiplex hashtag oligos (HTO)\n",
@@ -153,6 +154,7 @@
     "run.doublets" = .ic2_cli_cmd_run_doublets,
     "i.doublets" = .ic2_cli_cmd_run_doublets,
     "stats.plot" = .ic2_cli_cmd_stats_plot,
+    "doublets.plot" = .ic2_cli_cmd_doublets_plot,
     "cell.filter" = .ic2_cli_cmd_cell_filter,
     "down.sample" = .ic2_cli_cmd_down_sample,
     "hto.anno" = .ic2_cli_cmd_hto_anno,
@@ -680,6 +682,33 @@
     verbose = .ic2_cli_as_logical(opts$verbose, TRUE)
   )
   cat("[iCellR2] stats.plot OK\n")
+  invisible(NULL)
+}
+
+.ic2_cli_cmd_doublets_plot <- function(args) {
+  opts <- .ic2_cli_parse(args, defaults = list(
+    out.name = "doublets_plot", format = "png", group.by = "condition_id",
+    width = "12", height = "10", dpi = "300", verbose = TRUE
+  ))
+  if (isTRUE(opts[["__help__"]])) {
+    return(.ic2_cli_help(
+      "Usage:   iCellR2 doublets.plot [options]\n\n",
+      "Options: -soda PATH -out.name PREFIX -format png|html|png,html\n",
+      "         -group.by COL -width N -height N -dpi N -verbose BOOL\n"
+    ))
+  }
+  obj <- .ic2_cli_open(opts)
+  doublets.plot(
+    obj,
+    out.name = .ic2_cli_flag1(opts, "out.name", "doublets_plot"),
+    format = .ic2_cli_as_format(opts$format, "png"),
+    group.by = .ic2_cli_flag1(opts, "group.by", "condition_id"),
+    width = .ic2_cli_as_num(opts$width, 12),
+    height = .ic2_cli_as_num(opts$height, 10),
+    dpi = .ic2_cli_as_int(opts$dpi, 300L),
+    verbose = .ic2_cli_as_logical(opts$verbose, TRUE)
+  )
+  cat("[iCellR2] doublets.plot OK\n")
   invisible(NULL)
 }
 

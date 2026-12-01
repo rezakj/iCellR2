@@ -72,7 +72,7 @@
 #' }
 #'
 #' @seealso \code{\link{qc.stats}}, \code{\link{stats.plot}},
-#'   \code{\link{cell.filter}}
+#'   \code{\link{doublets.plot}}, \code{\link{cell.filter}}
 #'
 #' @export
 run.doublets <- function(

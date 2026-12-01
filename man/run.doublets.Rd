@@ -122,5 +122,5 @@ stats.plot(obj, out.name = "plot1_QC")
 }
 \seealso{
 \code{\link{qc.stats}}, \code{\link{stats.plot}},
-\code{\link{cell.filter}}
+\code{\link{doublets.plot}}, \code{\link{cell.filter}}
 }

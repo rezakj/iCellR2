@@ -1,3 +1,11 @@
+# iCellR2 2.0.30
+
+* New `doublets.plot()`: 2×2 doublet diagnostics (genes×log10(UMI) score
+  heatmap gray→red, score box by sample, UMI×genes score map, score vs
+  UMIs). Auto-loads `metadata/qc/doublets.tsv` like `cell.filter`. Writes
+  png/pdf/svg/html via `out.name` / `format` (stats.plot-style). CLI
+  `iCellR2 doublets.plot` added.
+
 # iCellR2 2.0.29
 
 * `cell.filter` / `open.soda`: if `doublet.score` / `doublet` are missing
