@@ -1,4 +1,4 @@
-test_that("UMI box uses UMIs column and classic ylab; doublet panels when score present", {
+test_that("UMI box uses UMIs column and classic ylab (2x2 QC)", {
   skip_if_not_installed("ggplot2")
   skip_if_not_installed("ggpubr")
 
@@ -11,8 +11,6 @@ test_that("UMI box uses UMIs column and classic ylab; doublet panels when score 
     nGenes = as.numeric(sample(500:4000, n, replace = TRUE)),
     UMIs = as.numeric(sample(1000:50000, n, replace = TRUE)),
     mito.percent = runif(n, 0, 0.1),
-    doublet.score = runif(n, 0, 1),
-    doublet = ifelse(runif(n) < 0.1, "doublet", "singlet"),
     stringsAsFactors = FALSE
   )
 
@@ -32,21 +30,9 @@ test_that("UMI box uses UMIs column and classic ylab; doublet panels when score 
   ## Mapped values must track UMIs, not nGenes
   expect_equal(y_rng, range(df$UMIs, na.rm = TRUE), tolerance = 1e-6)
   expect_false(isTRUE(all.equal(y_rng, range(df$nGenes, na.rm = TRUE))))
-
-  panels <- iCellR2:::`.ic2_qc_dash_doublet_panels`(
-    df, theme_qc = theme_qc, ink = ink, mute = mute, n_cond = 2L
-  )
-  expect_true(inherits(panels$scatter, "ggplot"))
-  expect_true(inherits(panels$box, "ggplot"))
-  expect_identical(panels$box$labels$y, "doublet.score")
-  expect_identical(panels$scatter$labels$x, "nGenes")
-  expect_true(grepl("log10", panels$scatter$labels$y, fixed = TRUE) ||
-                identical(panels$scatter$labels$y, "log10(UMIs)"))
-  expect_identical(iCellR2:::`.ic2_qc_dbl_score_cols`()[1], "#737373")
-  expect_identical(tail(iCellR2:::`.ic2_qc_dbl_score_cols`(), 1), "#B2182B")
 })
 
-test_that("qc.dashboard static write works without doublet columns", {
+test_that("qc.dashboard static write is classic 2x2 even if doublet cols present", {
   skip_if_not_installed("ggplot2")
   skip_if_not_installed("ggpubr")
 
@@ -58,11 +44,12 @@ test_that("qc.dashboard static write works without doublet columns", {
     nGenes = as.numeric(sample(400:3000, n, replace = TRUE)),
     UMIs = as.numeric(sample(800:40000, n, replace = TRUE)),
     mito.percent = runif(n, 0, 0.08),
+    doublet.score = runif(n),
+    doublet = ifelse(runif(n) < 0.1, "doublet", "singlet"),
     stringsAsFactors = FALSE
   )
   filters <- list(
-    min_genes = 200, min_umis = 500, max_mito = 0.1,
-    max_doublet_score = 1, has_doublets = FALSE
+    min_genes = 200, min_umis = 500, max_mito = 0.1
   )
   tmp <- tempfile(fileext = ".png")
   on.exit(unlink(tmp), add = TRUE)

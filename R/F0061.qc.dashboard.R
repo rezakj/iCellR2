@@ -3,12 +3,9 @@
 #' Writes an interactive HTML QC explorer (Plotly + embedded JS) so viewers
 #' can try \code{min.genes} / \code{min.umis} / \code{max.mito} cuts before
 #' calling \code{\link{cell.filter}}. Optionally also writes static
-#' publication exports. When \code{doublet.score} is present (from
-#' \code{\link{run.doublets}}), appends doublet diagnostics: nGenes vs
-#' log10(UMI) coloured by continuous score (gray→red; auto-binned mean
-#' score for large n) and a stats.plot-style score violin/box by
-#' \code{group.by}. Core QC panels are unchanged when those columns are
-#' absent.
+#' publication exports: classic 2x2 QC (UMI x genes, genes/cell, UMIs/cell,
+#' mito%/cell). Doublet diagnostics are not part of this entrypoint; filter
+#' doublets with \code{\link{cell.filter}} after \code{\link{run.doublets}}.
 #'
 #' @param x An \code{iCellR2} object (run \code{\link{qc.stats}} first).
 #' @param out.name Output path prefix (no extension), or a directory + stem.
@@ -19,9 +16,6 @@
 #' @param min.genes,min.umis,max.mito Default filter cutoffs shown in the
 #'   dashboard (and drawn on static exports). Defaults match common
 #'   \code{\link{cell.filter}} usage.
-#' @param max.doublet.score Optional preview cutoff when
-#'   \code{doublet.score} is present (from \code{\link{run.doublets}}).
-#'   Default \code{1} (no doublet cut).
 #' @param group.by Metadata column for condition panels / keep table.
 #'   Default \code{"condition_id"}.
 #' @param max.cells Max cells embedded in HTML / drawn on static plots.
@@ -47,7 +41,6 @@ qc.dashboard <- function(
     min.genes = 200,
     min.umis = 500,
     max.mito = 0.1,
-    max.doublet.score = 1,
     group.by = "condition_id",
     max.cells = 500000L,
     width = 12,
@@ -106,13 +99,6 @@ qc.dashboard <- function(
   if ("cluster_id" %in% colnames(meta)) {
     df$cluster_id <- meta$cluster_id
   }
-  has_doublets <- "doublet.score" %in% colnames(meta)
-  if (isTRUE(has_doublets)) {
-    df$doublet.score <- as.numeric(meta$doublet.score)
-    if ("doublet" %in% colnames(meta)) {
-      df$doublet <- as.character(meta$doublet)
-    }
-  }
 
   n_all <- nrow(df)
   max.cells <- as.integer(max.cells)
@@ -127,9 +113,7 @@ qc.dashboard <- function(
   filters <- list(
     min_genes = as.numeric(min.genes),
     min_umis = as.numeric(min.umis),
-    max_mito = as.numeric(max.mito),
-    max_doublet_score = as.numeric(max.doublet.score),
-    has_doublets = isTRUE(has_doublets)
+    max_mito = as.numeric(max.mito)
   )
 
   out_stem <- .ic2_qc_dash_stem(out.name)
@@ -182,15 +166,9 @@ qc.dashboard <- function(
 
 #' @keywords internal
 .ic2_qc_dash_pass <- function(df, filters) {
-  ok <- df$nGenes >= filters$min_genes &
+  df$nGenes >= filters$min_genes &
     df$UMIs >= filters$min_umis &
     df$mito.percent <= filters$max_mito
-  if (isTRUE(filters$has_doublets) &&
-      "doublet.score" %in% colnames(df) &&
-      is.finite(filters$max_doublet_score)) {
-    ok <- ok & df$doublet.score <= filters$max_doublet_score
-  }
-  ok
 }
 
 #' @keywords internal
@@ -260,14 +238,6 @@ qc.dashboard <- function(
     title = "Mito % / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   )
-  has_dbl <- isTRUE(filters$has_doublets) && "doublet.score" %in% colnames(df)
-  dbl_panels <- NULL
-  if (has_dbl) {
-    dbl_panels <- .ic2_qc_dash_doublet_panels(
-      df, theme_qc = theme_qc, ink = ink, mute = mute, n_cond = n_cond
-    )
-  }
-
   header <- sprintf(
     "QC metrics    |    %s cells    |    %s sample%s",
     format(nrow(df), big.mark = ","),
@@ -279,31 +249,14 @@ qc.dashboard <- function(
   height <- max(as.numeric(height), 8.5)
 
   if (requireNamespace("ggpubr", quietly = TRUE)) {
-    # Original look unchanged: 2 x 2 scatter | genes ; UMIs | mito.
+    # Classic 2 x 2: scatter | genes ; UMIs | mito.
     # align="none" keeps independent y-scales (UMIs must not sync with nGenes/mito).
-    # Doublet diagnostics appended only when run.doublets columns exist.
-    core <- ggpubr::ggarrange(
+    grob <- ggpubr::ggarrange(
       p_scatter, box_n,
       box_u, box_m,
       ncol = 2, nrow = 2,
       align = "none"
     )
-    if (!is.null(dbl_panels)) {
-      dbl_row <- ggpubr::ggarrange(
-        dbl_panels$scatter, dbl_panels$box,
-        ncol = 2, nrow = 1,
-        align = "none"
-      )
-      grob <- ggpubr::ggarrange(
-        core, dbl_row,
-        ncol = 1, nrow = 2,
-        heights = c(2, 1.15),
-        align = "none"
-      )
-      height <- max(height, 12.5)
-    } else {
-      grob <- core
-    }
     grob <- ggpubr::annotate_figure(
       grob,
       top = ggpubr::text_grob(header, face = "bold", size = 11, color = ink, hjust = 0, x = 0.01)
@@ -314,19 +267,10 @@ qc.dashboard <- function(
       gp = grid::gpar(fontsize = 11, col = ink, fontface = "bold"),
       x = 0.01, hjust = 0
     )
-    if (!is.null(dbl_panels)) {
-      grob <- gridExtra::arrangeGrob(
-        p_scatter, box_n, box_u, box_m,
-        dbl_panels$scatter, dbl_panels$box,
-        ncol = 2, top = main
-      )
-      height <- max(height, 12.5)
-    } else {
-      grob <- gridExtra::arrangeGrob(
-        p_scatter, box_n, box_u, box_m,
-        ncol = 2, top = main
-      )
-    }
+    grob <- gridExtra::arrangeGrob(
+      p_scatter, box_n, box_u, box_m,
+      ncol = 2, top = main
+    )
   }
 
   format <- tolower(format)
@@ -340,23 +284,6 @@ qc.dashboard <- function(
     stop("Unsupported static format: ", format)
   }
   invisible(file)
-}
-
-#' Auto-threshold: use binned mean-score map when n is large.
-#' @keywords internal
-.ic2_qc_dbl_bin_threshold <- function(n) {
-  n <- as.integer(n)[1L]
-  if (!is.finite(n) || n < 1L) return(50000L)
-  ## Soft auto: smaller sets stay as points; atlases use bins.
-  if (n >= 2e5) return(25000L)
-  if (n >= 1e5) return(40000L)
-  50000L
-}
-
-#' Default continuous doublet.score heatmap: gray -> red (same family as mito%).
-#' @keywords internal
-.ic2_qc_dbl_score_cols <- function() {
-  c("#E8E8E8", "#F4A582", "#B2182B")
 }
 
 #' Integer / comma labels for raw UMI counts (classic stats.plot style).
@@ -374,168 +301,6 @@ qc.dashboard <- function(
     )
   }
   out
-}
-
-#' Clean tick labels for log10(UMI) axes.
-#' @keywords internal
-.ic2_qc_log10_umi_labels <- function(x) {
-  x <- as.numeric(x)
-  out <- rep(NA_character_, length(x))
-  ok <- is.finite(x)
-  if (any(ok)) {
-    ## Prefer short decimals (3, 3.5, 4) without trailing noise
-    xr <- round(x[ok], 2)
-    out[ok] <- ifelse(
-      abs(xr - round(xr)) < 1e-8,
-      format(as.integer(round(xr)), trim = TRUE),
-      format(xr, trim = TRUE, scientific = FALSE)
-    )
-  }
-  out
-}
-
-#' Doublet diagnostic panels for static stats.plot / qc.dashboard
-#'
-#' Only called when \code{doublet.score} is present. Returns ggplot list:
-#' \code{scatter} (nGenes vs log10(UMI), colour = score; hex/bin for large n)
-#' and \code{box} (score violin/box by \code{condition_id}, same style as
-#' the nGenes / UMIs panels).
-#'
-#' @keywords internal
-.ic2_qc_dash_doublet_panels <- function(
-    df,
-    theme_qc,
-    ink = "#1F1F1F",
-    mute = "#6E6E6E",
-    bins = 60L,
-    n_cond = NULL
-) {
-  d <- df
-  d$doublet.score <- as.numeric(d$doublet.score)
-  d$doublet.score[!is.finite(d$doublet.score)] <- NA_real_
-  d$doublet.score <- pmin(pmax(d$doublet.score, 0), 1)
-  d$nGenes <- as.numeric(d$nGenes)
-  d$UMIs <- as.numeric(d$UMIs)
-  d$log10_UMI <- log10(pmax(d$UMIs, 1))
-  if (!"doublet" %in% colnames(d)) {
-    d$doublet <- NA_character_
-  }
-  d$doublet <- as.character(d$doublet)
-  d$doublet[!d$doublet %in% c("singlet", "doublet")] <- NA_character_
-  n <- nrow(d)
-  thr <- .ic2_qc_dbl_bin_threshold(n)
-  use_bin <- n >= thr
-  score_cols <- .ic2_qc_dbl_score_cols()
-  lim_log <- range(d$log10_UMI[is.finite(d$log10_UMI)], na.rm = TRUE)
-  if (!all(is.finite(lim_log))) lim_log <- c(2, 5)
-  pad_log <- diff(lim_log)
-  if (!is.finite(pad_log) || pad_log <= 0) pad_log <- 1
-  lim_log <- c(lim_log[1] - 0.04 * pad_log, lim_log[2] + 0.04 * pad_log)
-  log_breaks <- pretty(lim_log, n = 5)
-  log_breaks <- log_breaks[is.finite(log_breaks)]
-
-  if (isTRUE(use_bin)) {
-    ## Prefer hex mean-score when hexbin is available; else rectangular bins.
-    use_hex <- requireNamespace("hexbin", quietly = TRUE)
-    if (isTRUE(use_hex)) {
-      p_sc <- ggplot2::ggplot(
-        d,
-        ggplot2::aes(.data$nGenes, .data$log10_UMI, z = .data$doublet.score)
-      ) +
-        ggplot2::stat_summary_hex(fun = mean, bins = as.integer(bins)) +
-        ggplot2::scale_fill_gradientn(
-          colours = score_cols, name = "mean\nscore",
-          limits = c(0, 1), na.value = "#EEEEEE"
-        )
-      sub_sc <- sprintf(
-        "Hex mean doublet.score  |  n=%s (auto-binned at >=%s)",
-        format(n, big.mark = ","), format(thr, big.mark = ",")
-      )
-    } else {
-      p_sc <- ggplot2::ggplot(
-        d,
-        ggplot2::aes(.data$nGenes, .data$log10_UMI, z = .data$doublet.score)
-      ) +
-        ggplot2::stat_summary_2d(fun = mean, bins = as.integer(bins)) +
-        ggplot2::scale_fill_gradientn(
-          colours = score_cols, name = "mean\nscore",
-          limits = c(0, 1), na.value = "#EEEEEE"
-        )
-      sub_sc <- sprintf(
-        "Binned mean doublet.score  |  n=%s (auto-binned at >=%s)",
-        format(n, big.mark = ","), format(thr, big.mark = ",")
-      )
-    }
-    p_sc <- p_sc +
-      ggplot2::scale_y_continuous(
-        breaks = log_breaks,
-        labels = .ic2_qc_log10_umi_labels
-      ) +
-      ggplot2::coord_cartesian(ylim = lim_log) +
-      ggplot2::labs(
-        title = "Detected genes  x  log10(UMI)",
-        subtitle = sub_sc,
-        x = "nGenes", y = expression(log[10](UMIs))
-      ) +
-      theme_qc +
-      ggplot2::theme(legend.position = "right")
-  } else {
-    p_sc <- ggplot2::ggplot(
-      d,
-      ggplot2::aes(.data$nGenes, .data$log10_UMI, colour = .data$doublet.score)
-    ) +
-      ggplot2::geom_point(size = 0.55, alpha = 0.75, stroke = 0) +
-      ggplot2::scale_colour_gradientn(
-        colours = score_cols, name = "score",
-        limits = c(0, 1), na.value = "#EEEEEE"
-      )
-    ## Outline called doublets when the set is not huge
-    dbl <- d[!is.na(d$doublet) & d$doublet == "doublet", , drop = FALSE]
-    if (nrow(dbl) > 0L && nrow(dbl) <= 25000L) {
-      p_sc <- p_sc +
-        ggplot2::geom_point(
-          data = dbl,
-          ggplot2::aes(.data$nGenes, .data$log10_UMI),
-          inherit.aes = FALSE,
-          shape = 21, fill = NA, colour = ink,
-          size = 1.15, stroke = 0.35, alpha = 0.9
-        )
-    }
-    p_sc <- p_sc +
-      ggplot2::scale_y_continuous(
-        breaks = log_breaks,
-        labels = .ic2_qc_log10_umi_labels
-      ) +
-      ggplot2::coord_cartesian(ylim = lim_log) +
-      ggplot2::labs(
-        title = "Detected genes  x  log10(UMI)",
-        subtitle = sprintf(
-          "Colour = doublet.score; outlined = called doublets  |  n=%s",
-          format(n, big.mark = ",")
-        ),
-        x = "nGenes", y = expression(log[10](UMIs))
-      ) +
-      theme_qc +
-      ggplot2::theme(
-        legend.position = "right",
-        axis.text.x = ggplot2::element_text(angle = 0, hjust = 0.5)
-      )
-  }
-
-  if (is.null(n_cond)) n_cond <- nlevels(d$condition_id)
-  p_box <- .ic2_qc_dash_box(
-    d, yvar = "doublet.score", ylab = "doublet.score",
-    title = "Doublet score / cell",
-    cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
-  )
-
-  list(
-    scatter = p_sc,
-    box = p_box,
-    binned = isTRUE(use_bin),
-    n = n,
-    threshold = thr
-  )
 }
 
 #' Shared modern open-axis theme; tweaks x labels for many conditions.
@@ -664,10 +429,6 @@ qc.dashboard <- function(
       labels = .ic2_qc_umi_labels
     )
   }
-  if (identical(yvar, "doublet.score")) {
-    p <- p + ggplot2::coord_cartesian(ylim = c(0, 1))
-  }
-
   if (!is.null(cut) && is.finite(cut)) {
     p <- p + ggplot2::geom_hline(
       yintercept = cut, colour = "#C43C3C", linetype = 2, linewidth = 0.55
@@ -694,11 +455,6 @@ qc.dashboard <- function(
   )
 
   qc_cols <- c("cell_id", "condition_id", "nGenes", "UMIs", "mito.percent")
-  if (isTRUE(filters$has_doublets) && "doublet.score" %in% colnames(df)) {
-    qc_cols <- c(qc_cols, "doublet.score")
-    if ("doublet" %in% colnames(df)) qc_cols <- c(qc_cols, "doublet")
-    rng$max_doublet_score <- list(min = 0, max = 1, step = 0.01)
-  }
   payload <- list(
     qc = df[, qc_cols, drop = FALSE],
     condition_order = as.list(.ic2_qc_dash_cond_levels(df$condition_id)),
@@ -706,11 +462,9 @@ qc.dashboard <- function(
       defaults = list(
         min_genes = filters$min_genes,
         min_umis = filters$min_umis,
-        max_mito = filters$max_mito,
-        max_doublet_score = filters$max_doublet_score %||% 1
+        max_mito = filters$max_mito
       ),
       ranges = rng,
-      has_doublets = isTRUE(filters$has_doublets),
       note = "Interactive QC filter explorer"
     )
   )
@@ -803,7 +557,6 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
       <div><label>min.genes <b id="v-g">200</b></label><input id="min-genes" type="range"/></div>
       <div><label>min.umis <b id="v-u">500</b></label><input id="min-umis" type="range"/></div>
       <div><label>max.mito <b id="v-m">0.10</b></label><input id="max-mito" type="range"/></div>
-      <div id="dbl-slider" style="display:none"><label>max.doublet.score <b id="v-d">1.00</b></label><input id="max-doublet" type="range"/></div>
     </div>
     <div class="cmd" id="cmd"></div>
   </div>
@@ -855,32 +608,6 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
         </div>
       </div>
       <div class="plot box" id="box-m"></div>
-    </div>
-  </div>
-
-  <div id="dbl-section" style="display:none">
-    <h2>Doublet diagnostics</h2>
-    <div class="grid2">
-      <div class="card">
-        <div class="card-head"><span class="title">Detected genes  x  log10(UMI)</span>
-          <div class="dl-group">
-            <button class="dl" type="button" data-dl="sc-dbl" data-fmt="png">PNG</button>
-            <button class="dl" type="button" data-dl="sc-dbl" data-fmt="svg">SVG</button>
-          </div>
-        </div>
-        <div class="plot" id="sc-dbl"></div>
-        <p class="fig-legend" id="sc-dbl-why">Colour = doublet.score (gray→red). Large n uses binned mean score.</p>
-      </div>
-      <div class="card">
-        <div class="card-head"><span class="title">Doublet score / cell</span>
-          <div class="dl-group">
-            <button class="dl" type="button" data-dl="box-dbl" data-fmt="png">PNG</button>
-            <button class="dl" type="button" data-dl="box-dbl" data-fmt="svg">SVG</button>
-          </div>
-        </div>
-        <div class="plot box" id="box-dbl"></div>
-        <p class="fig-legend">Doublet.score by sample (same violin/box style as nGenes / UMIs).</p>
-      </div>
     </div>
   </div>
 
@@ -958,24 +685,11 @@ window.SODA_DASH = ',
   const sG=setup("min-genes","min_genes",F.defaults.min_genes);
   const sU=setup("min-umis","min_umis",F.defaults.min_umis);
   const sM=setup("max-mito","max_mito",F.defaults.max_mito);
-  const hasDbl=!!F.has_doublets && qc.length && Object.prototype.hasOwnProperty.call(qc[0],"doublet.score");
-  let sD=null;
-  const dblBinThr=(n)=>{ if(n>=2e5) return 25000; if(n>=1e5) return 40000; return 50000; };
-  if(hasDbl && F.ranges.max_doublet_score){
-    document.getElementById("dbl-slider").style.display="";
-    document.getElementById("dbl-section").style.display="";
-    document.getElementById("slider-row").style.gridTemplateColumns="repeat(4,minmax(0,1fr))";
-    sD=setup("max-doublet","max_doublet_score",F.defaults.max_doublet_score);
-  }
   function filt(){
-    const o={min_genes:+sG.value,min_umis:+sU.value,max_mito:+sM.value};
-    if(sD) o.max_doublet_score=+sD.value;
-    return o;
+    return {min_genes:+sG.value,min_umis:+sU.value,max_mito:+sM.value};
   }
   function ok(r,f){
-    let pass=r.nGenes>=f.min_genes&&r.UMIs>=f.min_umis&&r["mito.percent"]<=f.max_mito;
-    if(sD && r["doublet.score"]!=null) pass=pass&&r["doublet.score"]<=f.max_doublet_score;
-    return pass;
+    return r.nGenes>=f.min_genes&&r.UMIs>=f.min_umis&&r["mito.percent"]<=f.max_mito;
   }
   function ax(){const t=theme(); return {tickfont:{color:t.mute,size:10},showgrid:true,gridcolor:t.grid,zeroline:false,linecolor:t.ink,ticks:"outside"};}
   function axOpen(){const t=theme(); return {tickfont:{color:t.mute,size:10},showgrid:false,zeroline:false,linecolor:t.ink,ticks:"outside", mirror:false};}
@@ -1046,87 +760,12 @@ window.SODA_DASH = ',
     });
   }
 
-  function drawDoubletDiagnostics(){
-    if(!sD) return;
-    const t=theme();
-    const n=qc.length;
-    const thr=dblBinThr(n);
-    const useBin=n>=thr;
-    const ngenes=qc.map(r=>+r.nGenes);
-    const logu=qc.map(r=>Math.log10(Math.max(+r.UMIs,1)));
-    const score=qc.map(r=>+r["doublet.score"]);
-    const call=qc.map(r=>String(r.doublet||""));
-    const scoreCols=[[0,"#E8E8E8"],[0.5,"#F4A582"],[1,"#B2182B"]];
-    const why=document.getElementById("sc-dbl-why");
-    if(useBin){
-      why.textContent="Binned mean doublet.score (auto for n>="+thr.toLocaleString()+").";
-      Plotly.react("sc-dbl",[{
-        type:"histogram2d",
-        x:ngenes, y:logu,
-        histfunc:"avg", z:score,
-        nbinsx:60, nbinsy:60,
-        colorscale:scoreCols,
-        zmin:0, zmax:1,
-        colorbar:{title:"mean score", thickness:12, len:.55},
-        hovertemplate:"nGenes=%{x}<br>log10(UMI)=%{y:.2f}<br>mean score=%{z:.3f}<extra></extra>"
-      }], Object.assign({}, baseLayout(), {
-        title:{text:"Detected genes  x  log10(UMI)  |  mean score", font:{size:14}, x:0, xanchor:"left"},
-        xaxis:Object.assign({title:"nGenes"}, ax()),
-        yaxis:Object.assign({title:"log10(UMIs)"}, ax())
-      }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_sc-dbl",height:800,width:1200,scale:2}}));
-    } else {
-      const isDbl=call.map(c=>c==="doublet");
-      why.textContent="Colour = doublet.score (gray→red); black rings = called doublets.";
-      const traces=[{
-        type:"scattergl", mode:"markers", name:"cells",
-        x:ngenes, y:logu, customdata:score,
-        marker:{size:4, opacity:.75, color:score,
-          colorscale:scoreCols,
-          cmin:0, cmax:1, colorbar:{title:"score", thickness:12, len:.55},
-          line:{width:0}},
-        hovertemplate:"nGenes=%{x}<br>log10(UMI)=%{y:.2f}<br>score=%{customdata:.3f}<extra></extra>"
-      }];
-      const xd=ngenes.filter((_,i)=>isDbl[i]), yd=logu.filter((_,i)=>isDbl[i]);
-      if(xd.length && xd.length<=25000){
-        traces.push({
-          type:"scattergl", mode:"markers", name:"called doublet",
-          x:xd, y:yd,
-          marker:{size:7, color:"rgba(0,0,0,0)", line:{width:1, color:t.ink}},
-          hoverinfo:"skip", showlegend:true
-        });
-      }
-      Plotly.react("sc-dbl", traces, Object.assign({}, baseLayout(), {
-        title:{text:"Detected genes  x  log10(UMI)  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
-        xaxis:Object.assign({title:"nGenes"}, ax()),
-        yaxis:Object.assign({title:"log10(UMIs)"}, ax()),
-        legend:{orientation:"h", y:1.12}
-      }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_sc-dbl",height:800,width:1200,scale:2}}));
-    }
-    const xAngle=nCond>8?60:nCond>5?35:0;
-    Plotly.react("box-dbl", boxTraces("doublet.score"), Object.assign({}, baseLayout(), {
-      title:{text:"Doublet score / cell"+(single?"  |  single sample":"  |  by sample"), font:{size:14}, x:0, xanchor:"left"},
-      showlegend:false,
-      violingap:0.15,
-      violinmode:"group",
-      yaxis:Object.assign({title:"doublet.score", range:[0,1]}, axOpen()),
-      xaxis:Object.assign({
-        type:"category", categoryorder:"array", categoryarray:order,
-        tickangle:xAngle
-      }, axOpen()),
-      margin:{l:58,r:12,t:40,b:xAngle?70:48}
-    }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_box-dbl",height:800,width:1000,scale:2}}));
-  }
-
   function update(){
     const f=filt(), t=theme();
     document.getElementById("v-g").textContent=Math.round(f.min_genes);
     document.getElementById("v-u").textContent=Math.round(f.min_umis);
     document.getElementById("v-m").textContent=f.max_mito.toFixed(3);
     let cmd="cell.filter(obj, min.genes="+Math.round(f.min_genes)+", min.umis="+Math.round(f.min_umis)+", max.mito="+(+f.max_mito.toFixed(3))+")";
-    if(sD){
-      document.getElementById("v-d").textContent=f.max_doublet_score.toFixed(2);
-      cmd+=";  # drop doublets: filter.by.cell.id = rownames(obj@cell_data)[obj@cell_data$doublet==\\"doublet\\"]";
-    }
     document.getElementById("cmd").textContent=cmd;
     const keep=[], fail=[]; qc.forEach(r=>(ok(r,f)?keep:fail).push(r));
     document.getElementById("keep-pill").innerHTML="Preview pass <b>"+keep.length.toLocaleString()+"</b> / "+qc.length.toLocaleString()+" ("+((100*keep.length)/qc.length).toFixed(1)+"%)";
@@ -1176,7 +815,6 @@ window.SODA_DASH = ',
     }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_sc-pass",height:800,width:1200,scale:2}}));
 
     drawBoxes(f);
-    drawDoubletDiagnostics();
   }
 
   document.querySelectorAll("[data-dl]").forEach(btn=>{
@@ -1191,10 +829,8 @@ window.SODA_DASH = ',
   });
 
   ["min-genes","min-umis","max-mito"].forEach(id=>document.getElementById(id).addEventListener("input", update));
-  if(sD) document.getElementById("max-doublet").addEventListener("input", update);
   document.getElementById("reset").onclick=()=>{
     sG.value=F.defaults.min_genes; sU.value=F.defaults.min_umis; sM.value=F.defaults.max_mito;
-    if(sD) sD.value=F.defaults.max_doublet_score;
     update();
   };
   update();

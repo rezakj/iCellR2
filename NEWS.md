@@ -1,3 +1,11 @@
+# iCellR2 2.0.28
+
+* `stats.plot` / `qc.dashboard`: restore classic F0005 2×2 QC only (UMI ×
+  genes, genes/cell, UMIs/cell, mito%/cell). Doublet diagnostic panels are
+  no longer appended when `doublet.score` exists; filter doublets with
+  `cell.filter` / `gene.plot(meta:…)` after `run.doublets`. Keep integer /
+  comma UMI y labels and independent scales (`align = "none"`).
+
 # iCellR2 2.0.27
 
 * `stats.plot` / `qc.dashboard`: harden UMI y-axis integer/comma labels;

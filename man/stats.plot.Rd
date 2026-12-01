@@ -11,7 +11,6 @@ stats.plot(
   min.genes = 200,
   min.umis = 500,
   max.mito = 0.1,
-  max.doublet.score = 1,
   group.by = "condition_id",
   max.cells = 500000L,
   width = 12,
@@ -47,10 +46,6 @@ HTML is always recommended; PDF/PNG/SVG are static multi-panel snapshots.}
 dashboard (and drawn on static exports). Defaults match common
 \code{\link{cell.filter}} usage.}
 
-\item{max.doublet.score}{Optional preview cutoff when
-\code{doublet.score} is present (from \code{\link{run.doublets}}).
-Default \code{1} (no doublet cut).}
-
 \item{group.by}{Metadata column for condition panels / keep table.
 Default \code{"condition_id"}.}
 
@@ -79,15 +74,15 @@ Invisibly, a named character vector of files written (from
 \description{
 Replaces the older single-panel \code{stats.plot} helpers with the unified
 QC dashboard: an interactive HTML filter explorer (default) and optional
-static multi-panel exports matching the publication figure.
+static multi-panel exports matching the publication figure (classic 2x2:
+UMI x genes, genes/cell, UMIs/cell, mito\%/cell).
 }
 \details{
 Run \code{\link{qc.stats}} first. This is a thin wrapper around
 \code{\link{qc.dashboard}} so existing pipelines can keep calling
-\code{stats.plot()}. If \code{doublet.score} exists (after
-\code{\link{run.doublets}}), appends nGenes vs log10(UMI) coloured by
-score and a score violin/box by \code{group.by}; otherwise the original
-QC layout is unchanged (aside from the UMI boxplot scale/label fix).
+\code{stats.plot()}. Doublet scores from \code{\link{run.doublets}} are
+not plotted here; use \code{\link{cell.filter}} (or
+\code{gene.plot(gene = "meta:doublet.score")}) for doublet QC.
 }
 \examples{
 \dontrun{

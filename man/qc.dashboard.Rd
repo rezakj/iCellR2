@@ -11,7 +11,6 @@ qc.dashboard(
   min.genes = 200,
   min.umis = 500,
   max.mito = 0.1,
-  max.doublet.score = 1,
   group.by = "condition_id",
   max.cells = 500000L,
   width = 12,
@@ -35,10 +34,6 @@ HTML is always recommended; PDF/PNG/SVG are static multi-panel snapshots.}
 dashboard (and drawn on static exports). Defaults match common
 \code{\link{cell.filter}} usage.}
 
-\item{max.doublet.score}{Optional preview cutoff when
-\code{doublet.score} is present (from \code{\link{run.doublets}}).
-Default \code{1} (no doublet cut).}
-
 \item{group.by}{Metadata column for condition panels / keep table.
 Default \code{"condition_id"}.}
 
@@ -60,12 +55,9 @@ Invisibly, a named character vector of files written.
 Writes an interactive HTML QC explorer (Plotly + embedded JS) so viewers
 can try \code{min.genes} / \code{min.umis} / \code{max.mito} cuts before
 calling \code{\link{cell.filter}}. Optionally also writes static
-publication exports. When \code{doublet.score} is present (from
-\code{\link{run.doublets}}), appends doublet diagnostics: nGenes vs
-log10(UMI) coloured by continuous score (gray to red; auto-binned mean
-score for large n) and a stats.plot-style score violin/box by
-\code{group.by}. Core QC panels are unchanged when those columns are
-absent.
+publication exports: classic 2x2 QC (UMI x genes, genes/cell, UMIs/cell,
+mito\%/cell). Doublet diagnostics are not part of this entrypoint; filter
+doublets with \code{\link{cell.filter}} after \code{\link{run.doublets}}.
 }
 \examples{
 \dontrun{
