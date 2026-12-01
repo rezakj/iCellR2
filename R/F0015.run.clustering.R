@@ -13,16 +13,15 @@
 #'
 #' @param x An \code{iCellR2} object (after \code{run.pca} / \code{run.umap}).
 #' @param modality Modality. Default \code{"rna"}.
-#' @param reduction Embedding family when \code{use = "auto"}:
-#'   \code{"pca"} (default), \code{"umap"}, \code{"tsne"}, or \code{"knetl"}.
-#'   Alias: \code{data.type} (classic \code{iclust} name).
 #' @param use Which stored embedding to cluster on.
-#'   \code{"auto"} (default) prefers \code{aligned_<reduction>} when present.
-#'   Explicit: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
-#'   \code{"aligned_pca"}, \code{"tsne"}, \code{"aligned_tsne"},
+#'   \code{"auto"} (default) prefers \code{aligned_pca} when present,
+#'   otherwise \code{pca}. Explicit: \code{"umap"}, \code{"aligned_umap"},
+#'   \code{"pca"}, \code{"aligned_pca"}, \code{"tsne"}, \code{"aligned_tsne"},
 #'   \code{"knetl"}, \code{"aligned_knetl"} (also \code{reductions/...} forms).
-#' @param data.type Alias for an embedding / family name (classic
-#'   \code{iclust}); see \code{use} / \code{reduction}.
+#' @param reduction \strong{Deprecated.} Prefer \code{use}. If supplied while
+#'   \code{use = "auto"}, mapped to \code{use} with a warning.
+#' @param data.type Classic \code{iclust} alias for \code{use} (same embedding
+#'   names). Applied when \code{use} is still \code{"auto"}.
 #' @param dims Dimensions to use. Default: \code{opt.pcs} for PCA, all
 #'   components otherwise.
 #' @param method \code{"louvain"} (default), \code{"phenograph"}, or
@@ -53,9 +52,9 @@
 #'
 #' @examples
 #' \dontrun{
-#' obj <- iclust(obj)                              # Louvain on PCA
+#' obj <- iclust(obj)                              # auto: aligned_pca / pca
 #' obj <- run.clustering(obj, method = "louvain", k = 40)
-#' obj <- iclust(obj, data.type = "umap", dims = 1:2, sensitivity = 30)
+#' obj <- iclust(obj, use = "umap", dims = 1:2, sensitivity = 30)
 #' obj <- iclust(obj, use = "aligned_umap", dims = 1:2)
 #' obj <- iclust(obj, use = "knetl")
 #' obj <- iclust(obj, use = "aligned_tsne", dims = 1:2)
@@ -66,8 +65,8 @@
 run.clustering <- function(
     x,
     modality = "rna",
-    reduction = c("pca", "umap", "tsne", "knetl"),
     use = "auto",
+    reduction = NULL,
     data.type = NULL,
     dims = NULL,
     method = c("louvain", "phenograph", "kmeans"),
@@ -90,43 +89,52 @@ run.clustering <- function(
     "umap", "aligned_umap", "pca", "aligned_pca",
     "tsne", "aligned_tsne", "knetl", "aligned_knetl"
   )
-  fam_ok <- c("pca", "umap", "tsne", "knetl")
+  use_ok <- c("auto", clust_emb)
 
-  if (!is.null(data.type)) {
-    dt <- tolower(sub("^reductions/", "", as.character(data.type)[1L]))
-    if (!dt %in% clust_emb) {
-      stop(
-        "'data.type' must be one of: ", paste(clust_emb, collapse = ", "),
-        ". Got '", data.type, "'."
-      )
+  .ic2_clust_norm_emb <- function(val, arg) {
+    v <- tolower(sub("^reductions/", "", as.character(val %||% "")[1L]))
+    if (!nzchar(v)) {
+      stop("'", arg, "' must be non-empty.")
     }
-    ## Classic: bare pca/umap/tsne set the family (use stays auto -> prefer
-    ## aligned). Exact slots (aligned_* / knetl) force that embedding via use.
-    if (startsWith(dt, "aligned_") || identical(dt, "knetl")) {
-      use <- dt
-      reduction <- sub("^aligned_", "", dt)
-    } else {
-      reduction <- dt
+    if (identical(v, "auto") || v %in% clust_emb) {
+      return(v)
     }
-  } else {
-    reduction <- match.arg(as.character(reduction)[1L], fam_ok)
-  }
-
-  u <- tolower(as.character(use %||% "auto")[1L])
-  u <- sub("^reductions/", "", u)
-  if (!u %in% c("auto", "", clust_emb)) {
     stop(
-      "'use' must be 'auto' or one of: ", paste(clust_emb, collapse = ", "),
-      ". Got '", use, "'."
+      "'", arg, "' must be 'auto' or one of: ",
+      paste(clust_emb, collapse = ", "), ". Got '", val, "'."
     )
   }
-  if (u %in% c("auto", "")) {
-    fam <- match.arg(as.character(reduction)[1L], fam_ok)
-    src <- .ic2_resolve_use(x, modality, fam, "auto")
+
+  u <- .ic2_clust_norm_emb(use %||% "auto", "use")
+
+  ## Deprecated reduction= -> use=
+  if (!is.null(reduction)) {
+    red <- .ic2_clust_norm_emb(reduction, "reduction")
+    warning(
+      "'reduction' is deprecated for iclust / run.clustering; use use = \"",
+      red, "\" instead.",
+      call. = FALSE
+    )
+    if (identical(u, "auto")) {
+      u <- red
+    }
+  }
+
+  ## Classic data.type alias -> use=
+  if (!is.null(data.type)) {
+    dt <- .ic2_clust_norm_emb(data.type, "data.type")
+    if (identical(u, "auto")) {
+      u <- dt
+    }
+  }
+
+  if (identical(u, "auto")) {
+    src <- .ic2_resolve_use(x, modality, "pca", "auto")
   } else {
     fam <- sub("^aligned_", "", u)
     src <- .ic2_resolve_use(x, modality, fam, u)
   }
+  ## Resolved embedding slot name (kept as `reduction` for meta / messages)
   reduction <- src$name
   method <- match.arg(method)
   if (!is.null(sensitivity)) {
@@ -361,9 +369,9 @@ run.clustering <- function(
   x <- .ic2_log_command(
     x, "run.clustering",
     arguments = list(
-      modality = modality, reduction = reduction, dims = dims,
+      modality = modality, use = src$name, reduction = reduction, dims = dims,
       method = method, k = k, use.sketch = use.sketch,
-      sketch_mode = sketch_mode
+      sketch_mode = sketch_mode, aligned = isTRUE(src$aligned)
     ),
     outputs = list(
       n_clusters = meta$n_clusters,

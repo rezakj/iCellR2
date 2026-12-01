@@ -1,3 +1,11 @@
+# iCellR2 2.0.20
+
+* `iclust` / `run.clustering`: choose embeddings with `use=` only
+  (`auto`, `pca`, `aligned_pca`, `umap`, `aligned_umap`, `tsne`,
+  `aligned_tsne`, `knetl`, `aligned_knetl`). Deprecated `reduction=`
+  maps to `use=` with a warning; classic `data.type=` remains an alias
+  for `use=`. CLI help aligned.
+
 # iCellR2 2.0.19
 
 * Add `run.doublets` / `i.doublets`: scalable artificial-pair doublet

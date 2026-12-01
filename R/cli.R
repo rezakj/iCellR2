@@ -1039,23 +1039,25 @@
 
 .ic2_cli_cmd_iclust <- function(args) {
   opts <- .ic2_cli_parse(args, defaults = list(
-    data.type = "pca", use = "auto", dims = "1:10", sensitivity = "30", use.sketch = FALSE, verbose = TRUE
+    use = "auto", dims = "1:10", sensitivity = "30", use.sketch = FALSE, verbose = TRUE
   ))
   if (isTRUE(opts[["__help__"]])) {
     return(.ic2_cli_help(
       "Usage:   iCellR2 iclust [options]\n\n",
-      "Options: -soda PATH -data.type pca|umap|tsne|knetl|aligned_*\n",
+      "Options: -soda PATH\n",
       "         -use auto|pca|aligned_pca|umap|aligned_umap|\n",
       "             tsne|aligned_tsne|knetl|aligned_knetl\n",
       "         -dims SPEC -sensitivity N -use.sketch BOOL -verbose BOOL\n",
-      "Notes:   use=auto prefers aligned_<family> when present.\n"
+      "Notes:   use=auto prefers aligned_pca when present.\n",
+      "         -data.type is a classic alias for -use; -reduction is deprecated.\n"
     ))
   }
   .ic2_cli_mutate_soda(opts, function(obj) {
     iclust(
       obj,
-      data.type = .ic2_cli_flag1(opts, "data.type", "pca"),
       use = .ic2_cli_flag1(opts, "use", "auto"),
+      data.type = .ic2_cli_flag1(opts, "data.type", NULL),
+      reduction = .ic2_cli_flag1(opts, "reduction", NULL),
       dims = .ic2_cli_as_dims(opts$dims, 1:10),
       sensitivity = .ic2_cli_as_num(opts$sensitivity, 30),
       use.sketch = .ic2_cli_as_logical(opts$use.sketch, FALSE),
