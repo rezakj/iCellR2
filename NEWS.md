@@ -1,3 +1,11 @@
+# iCellR2 2.0.23
+
+* `stats.plot` / `qc.dashboard`: when `doublet.score` is present, append
+  doublet diagnostics (log10(UMI) vs mito coloured by continuous score
+  with called-doublet outlines; auto hex/bin mean-score map for large n;
+  score density by singlet/doublet call). Original QC panels/layout
+  unchanged when doublet columns are absent.
+
 # iCellR2 2.0.22
 
 * `run.doublets`: default `sketch = FALSE` (all-cell HVG ranking).

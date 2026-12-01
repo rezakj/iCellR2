@@ -60,7 +60,11 @@ Invisibly, a named character vector of files written.
 Writes an interactive HTML QC explorer (Plotly + embedded JS) so viewers
 can try \code{min.genes} / \code{min.umis} / \code{max.mito} cuts before
 calling \code{\link{cell.filter}}. Optionally also writes static
-publication exports.
+publication exports. When \code{doublet.score} is present (from
+\code{\link{run.doublets}}), appends doublet diagnostics: log10(UMI) vs
+mito coloured by score (auto-binned mean score for large n) and score
+density by singlet/doublet call. Core QC panels are unchanged when those
+columns are absent.
 }
 \examples{
 \dontrun{

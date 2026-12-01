@@ -84,7 +84,9 @@ static multi-panel exports matching the publication figure.
 \details{
 Run \code{\link{qc.stats}} first. This is a thin wrapper around
 \code{\link{qc.dashboard}} so existing pipelines can keep calling
-\code{stats.plot()}.
+\code{stats.plot()}. If \code{doublet.score} exists (after
+\code{\link{run.doublets}}), doublet diagnostics are appended; otherwise
+the original QC layout is unchanged.
 }
 \examples{
 \dontrun{

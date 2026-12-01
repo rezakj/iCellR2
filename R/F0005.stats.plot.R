@@ -6,7 +6,9 @@
 #'
 #' Run \code{\link{qc.stats}} first. This is a thin wrapper around
 #' \code{\link{qc.dashboard}} so existing pipelines can keep calling
-#' \code{stats.plot()}.
+#' \code{stats.plot()}. If \code{doublet.score} exists (after
+#' \code{\link{run.doublets}}), doublet diagnostics are appended; otherwise
+#' the original QC layout is unchanged.
 #'
 #' @inheritParams qc.dashboard
 #' @param interactive Logical. If \code{TRUE} (default) and \code{format} is
