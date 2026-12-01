@@ -1,7 +1,13 @@
+# iCellR2 2.0.31
+
+* ASCII-clean tip R sources (CRAN Non-ASCII check).
+* Declare Suggests: hexbin (optional hex heatmaps in doublets.plot /
+  large-n QC panels).
+
 # iCellR2 2.0.30
 
-* New `doublets.plot()`: 2×2 doublet diagnostics (genes×log10(UMI) score
-  heatmap gray→red, score box by sample, UMI×genes score map, score vs
+* New `doublets.plot()`: 2x2 doublet diagnostics (genes x log10(UMI) score
+  heatmap gray->red, score box by sample, UMI x genes score map, score vs
   UMIs). Auto-loads `metadata/qc/doublets.tsv` like `cell.filter`. Writes
   png/pdf/svg/html via `out.name` / `format` (stats.plot-style). CLI
   `iCellR2 doublets.plot` added.
@@ -16,31 +22,31 @@
 
 # iCellR2 2.0.28
 
-* `stats.plot` / `qc.dashboard`: restore classic F0005 2×2 QC only (UMI ×
+* `stats.plot` / `qc.dashboard`: restore classic F0005 2x2 QC only (UMI x
   genes, genes/cell, UMIs/cell, mito%/cell). Doublet diagnostic panels are
   no longer appended when `doublet.score` exists; filter doublets with
-  `cell.filter` / `gene.plot(meta:…)` after `run.doublets`. Keep integer /
+  `cell.filter` / `gene.plot(meta:...)` after `run.doublets`. Keep integer /
   comma UMI y labels and independent scales (`align = "none"`).
 
 # iCellR2 2.0.27
 
 * `stats.plot` / `qc.dashboard`: harden UMI y-axis integer/comma labels;
-  fix log10(UMI) tick range/labels on the doublet genes×UMI panel; score
-  heatmap palette is gray→red (same family as the mito UMI×genes plot).
+  fix log10(UMI) tick range/labels on the doublet genesxUMI panel; score
+  heatmap palette is gray->red (same family as the mito UMI x genes plot).
 
 # iCellR2 2.0.26
 
 * `gene.plot`: plot `cell_data` metadata via `gene = "meta:COL"` (e.g.
   `meta:nGenes`, `meta:UMIs`, `meta:mito.percent`, `meta:doublet.score`)
   or a plain name that exactly matches a column (metadata preferred over
-  gene). Numeric → continuous scale; character/factor → discrete colours
+  gene). Numeric -> continuous scale; character/factor -> discrete colours
   on embeddings. Works with embedding / violin / boxplot / barplot.
   Clear error if a forced `meta:` column is missing.
 
 # iCellR2 2.0.25
 
 * `cell.filter`: optional `max.doublet.score` and
-  `remove.called.doublets` (defaults `NULL` / `FALSE` — no change for
+  `remove.called.doublets` (defaults `NULL` / `FALSE` - no change for
   existing workflows; `run.doublets` not required unless these are set).
   Score gate keeps `doublet.score <=` threshold; call gate drops
   case-insensitive `"doublet"`. Both AND with mito / genes / UMI gates.
@@ -50,13 +56,13 @@
 
 * `stats.plot` / `qc.dashboard`: when `doublet.score` is present, append
   nGenes vs log10(UMI) coloured by continuous score (default heatmap
-  gray → white → red; auto hex/bin mean-score for large n; called
+  gray -> white -> red; auto hex/bin mean-score for large n; called
   doublets outlined) and a stats.plot-style score violin/box by
   `group.by` / `condition_id`.
 * Fix UMI boxplot mapping/scale/labels: y = `UMIs` (not nGenes), ylab
   `"number of UMIs per cell"` (classic stats.plot), independent y-scale
   (no ggpubr axis sync with nGenes/mito), comma-formatted count labels.
-  Core 2×2 layout unchanged when doublet columns are absent.
+  Core 2x2 layout unchanged when doublet columns are absent.
 
 # iCellR2 2.0.23
 

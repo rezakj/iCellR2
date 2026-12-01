@@ -546,7 +546,7 @@ gene.plot <- function(
         paste0("expression (", assay.name, ")")
       )
     }
-    ## Metadata can be negative / unbounded — don't force y>=0 for meta-only
+    ## Metadata can be negative / unbounded - don't force y>=0 for meta-only
     y_limits <- if (any_meta && !any_assay) NULL else c(0, NA)
     title.txt <- if (n_panel == 1L) {
       panels

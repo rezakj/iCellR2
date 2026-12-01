@@ -166,7 +166,7 @@ cell.filter <- function(
     ))
   }
 
-  ## Optional doublet gates (defaults: off — run.doublets not required).
+  ## Optional doublet gates (defaults: off - run.doublets not required).
   remove.called.doublets <- isTRUE(remove.called.doublets)
   use_score_gate <- !is.null(max.doublet.score)
   if (use_score_gate || remove.called.doublets) {

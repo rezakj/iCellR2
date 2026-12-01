@@ -494,7 +494,7 @@ doublets.plot <- function(
 </style></head><body>
 <header>
   <h1>Doublet diagnostics</h1>
-  <p class="lede" id="lede">genes × log10(UMI) · score by sample · UMI × genes · score vs UMIs</p>
+  <p class="lede" id="lede">genes x log10(UMI) - score by sample - UMI x genes - score vs UMIs</p>
 </header>
 <div class="grid">
   <div class="card"><div class="plot" id="p1"></div></div>
@@ -511,7 +511,7 @@ const D=', json, ';
   const scoreCols=D.score_cols||[[0,"#E8E8E8"],[0.5,"#F4A582"],[1,"#B2182B"]];
   const n=qc.length;
   document.getElementById("lede").textContent=
-    "n="+n.toLocaleString()+" cells  |  gray→red = doublet.score";
+    "n="+n.toLocaleString()+" cells  |  gray->red = doublet.score";
   const ngenes=qc.map(r=>+r.nGenes);
   const umis=qc.map(r=>+r.UMIs);
   const logu=qc.map(r=>Math.log10(Math.max(+r.UMIs,1)));
@@ -533,7 +533,7 @@ const D=', json, ';
       colorscale:scoreCols, zmin:0, zmax:1,
       colorbar:{title:"mean score", thickness:12, len:0.55}
     }], Object.assign({}, layoutBase, {
-      title:{text:"Detected genes × log10(UMI)  |  mean score", font:{size:14}, x:0, xanchor:"left"},
+      title:{text:"Detected genes x log10(UMI)  |  mean score", font:{size:14}, x:0, xanchor:"left"},
       xaxis:{title:"nGenes"}, yaxis:{title:"log10(UMIs)"}
     }), cfg);
     Plotly.newPlot("p3",[{
@@ -542,7 +542,7 @@ const D=', json, ';
       colorscale:scoreCols, zmin:0, zmax:1,
       colorbar:{title:"mean score", thickness:12, len:0.55}
     }], Object.assign({}, layoutBase, {
-      title:{text:"UMI × genes  |  mean score", font:{size:14}, x:0, xanchor:"left"},
+      title:{text:"UMI x genes  |  mean score", font:{size:14}, x:0, xanchor:"left"},
       xaxis:{title:"nGenes"}, yaxis:{title:"UMIs", separatethousands:true}
     }), cfg);
   } else {
@@ -561,7 +561,7 @@ const D=', json, ';
         hoverinfo:"skip"});
     }
     Plotly.newPlot("p1", t1, Object.assign({}, layoutBase, {
-      title:{text:"Detected genes × log10(UMI)  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
+      title:{text:"Detected genes x log10(UMI)  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
       xaxis:{title:"nGenes"}, yaxis:{title:"log10(UMIs)"},
       legend:{orientation:"h", y:1.12}
     }), cfg);
@@ -572,7 +572,7 @@ const D=', json, ';
         colorbar:{title:"score", thickness:12, len:0.55}, line:{width:0}},
       hovertemplate:"nGenes=%{x}<br>UMIs=%{y}<br>score=%{customdata:.3f}<extra></extra>"
     }], Object.assign({}, layoutBase, {
-      title:{text:"UMI × genes  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
+      title:{text:"UMI x genes  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
       xaxis:{title:"nGenes"}, yaxis:{title:"UMIs", separatethousands:true}
     }), cfg);
   }

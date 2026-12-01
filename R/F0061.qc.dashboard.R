@@ -80,7 +80,7 @@ qc.dashboard <- function(
   cond[is.na(cond) | !nzchar(cond)] <- "all"
 
   ## Robust QC numerics (avoid factor/character pitfalls; classic stats.plot
-  ## mapped y = UMIs for the UMI box — never nGenes).
+  ## mapped y = UMIs for the UMI box - never nGenes).
   qc_num <- function(x) {
     if (is.factor(x)) x <- as.character(x)
     as.numeric(x)
