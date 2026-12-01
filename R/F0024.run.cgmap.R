@@ -38,7 +38,12 @@
 #' @param n_neighbors,n_components,metric,n_epochs,learning_rate,init,spread,min_dist,n_threads,n_sgd_threads,grain_size,tmpdir
 #'   Passed to \code{uwot} when \code{method = "umap"}.
 #' @param reduction.name SODA / slot name for the reduction.
-#'   Default \code{"cgmap"}. Wrappers may use \code{"cgpca"} / \code{"cgumap"}.
+#'   Default \code{"cgmap"}. Wrappers may use \code{"cgpca"} / \code{"cgumap"};
+#'   aligned inputs become \code{aligned_<name>} via
+#'   \code{\link{.ic2_aligned_out_name}}.
+#' @param use Which stored \code{input} reduction to read (\code{"auto"},
+#'   family name, or \code{aligned_*}), same rules as
+#'   \code{\link{.ic2_resolve_use}}.
 #' @param verbose Progress style.
 #'
 #' @return Updated \code{iCellR2} with a \code{cgmap} (or named) reduction.
@@ -110,12 +115,15 @@
     stop("Package 'uwot' is required for method = 'umap'.")
   }
 
-  cmd <- paste0("run.", reduction.name)
-  if (!startsWith(cmd, "run.")) cmd <- "run.cgmap"
-  ## Prefer a stable command name for the unified API
-  if (identical(reduction.name, "cgmap")) cmd <- "run.cgmap"
-  if (identical(reduction.name, "cgpca")) cmd <- "run.cgpca"
-  if (identical(reduction.name, "cgumap")) cmd <- "run.cgumap"
+  ## Stable public command name even when out slot is aligned_*
+  base_out <- sub("^aligned_", "", reduction.name)
+  cmd <- switch(
+    base_out,
+    cgmap = "run.cgmap",
+    cgpca = "run.cgpca",
+    cgumap = "run.cgumap",
+    paste0("run.", base_out)
+  )
 
   rep <- .ic2_new_reporter(cmd, verbose, soda_root = x@storage$root_dir)
   uwot_verbose <- isTRUE(getOption("iCellR2.uwot.verbose", FALSE))
@@ -439,9 +447,12 @@
 
   meta <- list(
     name = reduction.name,
+    mark = src$mark,
+    aligned = isTRUE(src$aligned),
+    source = src$name,
+    based_on = src$name,
     modality = modality,
     input = input,
-    based_on = input,
     method = method,
     dims = dims,
     n_components = ncol(emb_out),
@@ -474,11 +485,15 @@
     scale = isTRUE(scale),
     cluster.weight = cluster.weight,
     sketch_mode = sketch_mode,
-    meta_path = meta_path
+    meta_path = meta_path,
+    aligned = isTRUE(src$aligned),
+    mark = src$mark,
+    source = src$name,
+    based_on = src$name
   )
   ## Legacy field names for older plot / meta readers
-  if (identical(input, "pca")) red_ref$pca_dims <- dims
-  if (identical(input, "umap")) red_ref$umap_dims <- dims
+  if (grepl("pca", input)) red_ref$pca_dims <- dims
+  if (grepl("umap", input)) red_ref$umap_dims <- dims
   if (identical(method, "pca")) red_ref$npcs <- ncol(emb_out)
 
   x@modalities[[modality]]$reductions[[reduction.name]] <- red_ref
@@ -491,6 +506,10 @@
   }
   x@params$dimensionality_reduction[[modality]][[reduction.name]] <- list(
     input = input,
+    source = src$name,
+    based_on = src$name,
+    aligned = isTRUE(src$aligned),
+    mark = src$mark,
     method = method,
     dims = dims,
     n_components = ncol(emb_out),
@@ -503,10 +522,12 @@
   x <- .ic2_log_command(
     x, cmd,
     arguments = list(
-      modality = modality, input = input, method = method, dims = dims,
+      modality = modality, input = input, use = src$name,
+      method = method, dims = dims,
       n_components = ncol(emb_out), scale = isTRUE(scale),
       cluster.weight = cluster.weight, cluster.col = cluster.col,
-      reduction.name = reduction.name, sketch_mode = sketch_mode
+      reduction.name = reduction.name, sketch_mode = sketch_mode,
+      aligned = isTRUE(src$aligned)
     ),
     outputs = list(
       embeddings = emb_path,

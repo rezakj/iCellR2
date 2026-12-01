@@ -7,6 +7,7 @@
 run.cgumap(
   x,
   modality = "rna",
+  use = "auto",
   dims = 1:3,
   scale = TRUE,
   cluster.weight = 1,
@@ -20,6 +21,11 @@ run.cgumap(
 \item{x}{An \code{iCellR2} object after clustering.}
 
 \item{modality}{Modality. Default \code{"rna"}.}
+
+\item{use}{Which PCA to guide from. \code{"auto"} (default) uses
+\code{aligned_pca} when present, otherwise \code{pca}. Pass
+\code{"pca"} or \code{"aligned_pca"} to force one
+(\code{"reductions/..."} forms accepted).}
 
 \item{dims}{PCA dimensions. Default \code{1:3}.}
 
@@ -39,16 +45,22 @@ scaling. Default \code{1}.}
 \item{...}{Passed to \code{\link{.ic2_run_cgmap}} (uwot knobs, sketch, etc.).}
 }
 \value{
-Updated \code{iCellR2} with a \code{cgumap} reduction.
+Updated \code{iCellR2} with a \code{cgumap} or
+\code{aligned_cgumap} reduction.
 }
 \description{
-PCA dims + \code{cluster_id}  ->  UMAP layout. Stores as \code{cgumap}.
-Plot with \code{cluster.plot(x, plot.type = "cgumap")}.
+PCA dims + \code{cluster_id}  ->  UMAP layout. Stores as \code{cgumap},
+or \code{aligned_cgumap} when the source PCA is aligned (same
+\code{use} / out naming as \code{\link{run.knetl}}).
+Plot with \code{cluster.plot(x, plot.type = "cgumap")} or
+\code{plot.type = "aligned_cgumap"}.
 }
 \examples{
 \dontrun{
 obj <- run.cgumap(obj)
+obj <- run.cgumap(obj, use = "aligned_pca")
 cluster.plot(obj, plot.type = "cgumap")
+cluster.plot(obj, plot.type = "aligned_cgumap")
 }
 
 }

@@ -10,11 +10,11 @@
 #' @param plot.type Reduction to plot. Default \code{"auto"} follows
 #'   \code{active_reduction} (e.g. \code{aligned_umap} after \code{iba()} +
 #'   \code{\link{run.umap}}), else prefers \code{aligned_umap} / \code{umap}.
-#'   Explicit choices: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
-#'   \code{"aligned_pca"}, \code{"cgpca"} (\code{\link{run.cgpca}}),
-#'   \code{"cgumap"} (\code{\link{run.cgumap}}), \code{"ptumap"}
-#'   (\code{\link{run.ptumap}}), \code{"knetl"}, \code{"aligned_knetl"},
-#'   \code{"tsne"}, \code{"aligned_tsne"}, or legacy \code{"cgmap"}.
+#'   First-class choices: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
+#'   \code{"aligned_pca"}, \code{"tsne"}, \code{"aligned_tsne"},
+#'   \code{"knetl"}, \code{"aligned_knetl"}, \code{"cgumap"},
+#'   \code{"aligned_cgumap"} (\code{\link{run.cgumap}}). Also accepts
+#'   \code{"cgpca"}, \code{"ptumap"}, and legacy \code{"cgmap"}.
 #' @param dims Which dimensions to plot (length 2 or 3). Default \code{1:2}.
 #' @param col.by Color mapping: \code{"clusters"} (\code{cluster_id}),
 #'   \code{"conditions"} (\code{condition_id}), \code{"monochrome"},
@@ -57,6 +57,7 @@
 #' cluster.plot(obj, plot.type = "cgmap")
 #' cluster.plot(obj, plot.type = "cgpca", dims = 1:2)
 #' cluster.plot(obj, plot.type = "cgumap")
+#' cluster.plot(obj, plot.type = "aligned_cgumap")
 #' cluster.plot(obj, plot.type = "ptumap", col.by = "branch_id")
 #' cluster.plot(obj, col.by = "mito.percent", hex = TRUE)
 #' cluster.plot(obj, interactive = TRUE, out.name = "umap_qc")
@@ -91,8 +92,8 @@ cluster.plot <- function(
   modality <- tolower(modality)
   plot_choices <- c(
     "auto", "umap", "aligned_umap", "pca", "aligned_pca",
-    "tsne", "aligned_tsne", "cgmap", "cgpca", "cgumap", "ptumap",
-    "knetl", "aligned_knetl"
+    "tsne", "aligned_tsne", "knetl", "aligned_knetl",
+    "cgumap", "aligned_cgumap", "cgmap", "cgpca", "ptumap"
   )
   pt <- tolower(as.character(plot.type %||% "auto")[1L])
   if (identical(pt, "auto") || !nzchar(pt)) {
@@ -437,13 +438,16 @@ cluster.plot <- function(
       aligned_umap = "run.umap() after iba()",
       pca = "run.pca()",
       aligned_pca = "iba() / run.pca()",
+      tsne = "run.tsne()",
+      aligned_tsne = "run.tsne() after iba()",
       knetl = "run.knetl()",
       aligned_knetl = "run.knetl() after iba()",
       cgmap = "run.cgumap() / run.cgpca()",
       cgpca = "run.cgpca()",
       cgumap = "run.cgumap()",
+      aligned_cgumap = "run.cgumap() after iba()",
       ptumap = "run.ptumap()",
-      paste0("run.", plot.type, "()")
+      paste0("run.", sub("^aligned_", "", plot.type), "()")
     )
     stop(
       "No '", plot.type, "' reduction for modality '", modality,

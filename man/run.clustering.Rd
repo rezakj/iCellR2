@@ -8,7 +8,7 @@
 run.clustering(
   x,
   modality = "rna",
-  reduction = c("pca", "umap"),
+  reduction = c("pca", "umap", "tsne", "knetl"),
   use = "auto",
   data.type = NULL,
   dims = NULL,
@@ -30,7 +30,7 @@ run.clustering(
 iclust(
   x,
   modality = "rna",
-  reduction = c("pca", "umap"),
+  reduction = c("pca", "umap", "tsne", "knetl"),
   use = "auto",
   data.type = NULL,
   dims = NULL,
@@ -54,17 +54,21 @@ iclust(
 
 \item{modality}{Modality. Default \code{"rna"}.}
 
-\item{reduction}{\code{"pca"} (default) or \code{"umap"}.
+\item{reduction}{Embedding family when \code{use = "auto"}:
+\code{"pca"} (default), \code{"umap"}, \code{"tsne"}, or \code{"knetl"}.
 Alias: \code{data.type} (classic \code{iclust} name).}
 
-\item{use}{Which stored reduction to read when several exist.
-\code{"auto"} uses an aligned embedding when present, otherwise
-\code{reduction}.}
+\item{use}{Which stored embedding to cluster on.
+\code{"auto"} (default) prefers \code{aligned_<reduction>} when present.
+Explicit: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
+\code{"aligned_pca"}, \code{"tsne"}, \code{"aligned_tsne"},
+\code{"knetl"}, \code{"aligned_knetl"} (also \code{reductions/...} forms).}
 
-\item{data.type}{Alias for \code{reduction}.}
+\item{data.type}{Alias for an embedding / family name (classic
+\code{iclust}); see \code{use} / \code{reduction}.}
 
 \item{dims}{Dimensions to use. Default: \code{opt.pcs} for PCA, all
-UMAP components otherwise.}
+components otherwise.}
 
 \item{method}{\code{"louvain"} (default), \code{"phenograph"}, or
 \code{"kmeans"}.}
@@ -123,6 +127,9 @@ SODA). Use \code{\link{cluster.plot}} to visualize.
 obj <- iclust(obj)                              # Louvain on PCA
 obj <- run.clustering(obj, method = "louvain", k = 40)
 obj <- iclust(obj, data.type = "umap", dims = 1:2, sensitivity = 30)
+obj <- iclust(obj, use = "aligned_umap", dims = 1:2)
+obj <- iclust(obj, use = "knetl")
+obj <- iclust(obj, use = "aligned_tsne", dims = 1:2)
 cluster.plot(obj)
 }
 

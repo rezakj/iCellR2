@@ -13,14 +13,18 @@
 #'
 #' @param x An \code{iCellR2} object (after \code{run.pca} / \code{run.umap}).
 #' @param modality Modality. Default \code{"rna"}.
-#' @param reduction \code{"pca"} (default) or \code{"umap"}.
+#' @param reduction Embedding family when \code{use = "auto"}:
+#'   \code{"pca"} (default), \code{"umap"}, \code{"tsne"}, or \code{"knetl"}.
 #'   Alias: \code{data.type} (classic \code{iclust} name).
-#' @param use Which stored reduction to read when several exist.
-#'   \code{"auto"} uses an aligned embedding when present, otherwise
-#'   \code{reduction}.
-#' @param data.type Alias for \code{reduction}.
+#' @param use Which stored embedding to cluster on.
+#'   \code{"auto"} (default) prefers \code{aligned_<reduction>} when present.
+#'   Explicit: \code{"umap"}, \code{"aligned_umap"}, \code{"pca"},
+#'   \code{"aligned_pca"}, \code{"tsne"}, \code{"aligned_tsne"},
+#'   \code{"knetl"}, \code{"aligned_knetl"} (also \code{reductions/...} forms).
+#' @param data.type Alias for an embedding / family name (classic
+#'   \code{iclust}); see \code{use} / \code{reduction}.
 #' @param dims Dimensions to use. Default: \code{opt.pcs} for PCA, all
-#'   UMAP components otherwise.
+#'   components otherwise.
 #' @param method \code{"louvain"} (default), \code{"phenograph"}, or
 #'   \code{"kmeans"}.
 #' @param k Neighbors for Louvain / PhenoGraph. Default \code{30}.
@@ -52,6 +56,9 @@
 #' obj <- iclust(obj)                              # Louvain on PCA
 #' obj <- run.clustering(obj, method = "louvain", k = 40)
 #' obj <- iclust(obj, data.type = "umap", dims = 1:2, sensitivity = 30)
+#' obj <- iclust(obj, use = "aligned_umap", dims = 1:2)
+#' obj <- iclust(obj, use = "knetl")
+#' obj <- iclust(obj, use = "aligned_tsne", dims = 1:2)
 #' cluster.plot(obj)
 #' }
 #'
@@ -59,7 +66,7 @@
 run.clustering <- function(
     x,
     modality = "rna",
-    reduction = c("pca", "umap"),
+    reduction = c("pca", "umap", "tsne", "knetl"),
     use = "auto",
     data.type = NULL,
     dims = NULL,
@@ -79,34 +86,48 @@ run.clustering <- function(
 ) {
   .ic2_require_object(x)
   modality <- tolower(modality)
+  clust_emb <- c(
+    "umap", "aligned_umap", "pca", "aligned_pca",
+    "tsne", "aligned_tsne", "knetl", "aligned_knetl"
+  )
+  fam_ok <- c("pca", "umap", "tsne", "knetl")
+
   if (!is.null(data.type)) {
     dt <- tolower(sub("^reductions/", "", as.character(data.type)[1L]))
-    if (dt %in% c("knetl", "aligned_knetl")) {
-      reduction <- dt
-    } else if (dt %in% c("aligned_pca", "aligned_umap")) {
+    if (!dt %in% clust_emb) {
+      stop(
+        "'data.type' must be one of: ", paste(clust_emb, collapse = ", "),
+        ". Got '", data.type, "'."
+      )
+    }
+    ## Classic: bare pca/umap/tsne set the family (use stays auto -> prefer
+    ## aligned). Exact slots (aligned_* / knetl) force that embedding via use.
+    if (startsWith(dt, "aligned_") || identical(dt, "knetl")) {
       use <- dt
-      reduction <- if (grepl("umap", dt)) "umap" else "pca"
+      reduction <- sub("^aligned_", "", dt)
     } else {
-      reduction <- match.arg(dt, c("pca", "umap"))
+      reduction <- dt
     }
   } else {
-    reduction <- match.arg(reduction)
+    reduction <- match.arg(as.character(reduction)[1L], fam_ok)
   }
-  if (reduction %in% c("knetl", "aligned_knetl")) {
-    if (is.null(x@modalities[[modality]]$reductions[[reduction]])) {
-      stop("No '", reduction, "' reduction. Run run.knetl() first.")
-    }
-    src <- list(
-      name = reduction,
-      aligned = startsWith(reduction, "aligned_"),
-      mark = if (startsWith(reduction, "aligned_")) "Aligned" else NULL,
-      family = "knetl"
+
+  u <- tolower(as.character(use %||% "auto")[1L])
+  u <- sub("^reductions/", "", u)
+  if (!u %in% c("auto", "", clust_emb)) {
+    stop(
+      "'use' must be 'auto' or one of: ", paste(clust_emb, collapse = ", "),
+      ". Got '", use, "'."
     )
-  } else {
-    fam <- if (identical(reduction, "umap")) "umap" else "pca"
-    src <- .ic2_resolve_use(x, modality, fam, use)
-    reduction <- src$name
   }
+  if (u %in% c("auto", "")) {
+    fam <- match.arg(as.character(reduction)[1L], fam_ok)
+    src <- .ic2_resolve_use(x, modality, fam, "auto")
+  } else {
+    fam <- sub("^aligned_", "", u)
+    src <- .ic2_resolve_use(x, modality, fam, u)
+  }
+  reduction <- src$name
   method <- match.arg(method)
   if (!is.null(sensitivity)) {
     k <- as.integer(sensitivity)

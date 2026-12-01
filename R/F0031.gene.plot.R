@@ -34,8 +34,9 @@
 #'   \code{active_reduction} / prefers \code{aligned_umap} when present
 #'   (same rule as \code{\link{cluster.plot}}). Explicit:
 #'   \code{"umap"}, \code{"aligned_umap"}, \code{"pca"}, \code{"aligned_pca"},
-#'   \code{"knetl"}, \code{"aligned_knetl"}, \code{"cgmap"}, \code{"cgpca"},
-#'   \code{"cgumap"}, \code{"ptumap"}, \code{"tsne"}, \code{"aligned_tsne"}.
+#'   \code{"tsne"}, \code{"aligned_tsne"}, \code{"knetl"}, \code{"aligned_knetl"},
+#'   \code{"cgumap"}, \code{"aligned_cgumap"}, plus \code{"cgpca"},
+#'   \code{"ptumap"}, and legacy \code{"cgmap"}.
 #'   Ignored for violin / box / bar.
 #' @param dims Dimensions for scatter (length 2). Default \code{1:2}.
 #' @param plot.type \code{"scatter"} (default), \code{"violin"},
@@ -149,8 +150,8 @@ gene.plot <- function(
   ## Same first-class reductions as cluster.plot (incl. knetl / aligned_*).
   red_choices <- c(
     "auto", "umap", "aligned_umap", "pca", "aligned_pca",
-    "tsne", "aligned_tsne", "cgmap", "cgpca", "cgumap", "ptumap",
-    "knetl", "aligned_knetl"
+    "tsne", "aligned_tsne", "knetl", "aligned_knetl",
+    "cgumap", "aligned_cgumap", "cgmap", "cgpca", "ptumap"
   )
   red_arg <- tolower(as.character(reduction %||% "auto")[1L])
   if (identical(plot.type, "scatter")) {

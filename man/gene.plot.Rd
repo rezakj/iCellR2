@@ -66,8 +66,9 @@ Ignored when assay is already \code{"scale.data"}.}
 \code{active_reduction} / prefers \code{aligned_umap} when present
 (same rule as \code{\link{cluster.plot}}). Explicit:
 \code{"umap"}, \code{"aligned_umap"}, \code{"pca"}, \code{"aligned_pca"},
-\code{"knetl"}, \code{"aligned_knetl"}, \code{"cgmap"}, \code{"cgpca"},
-\code{"cgumap"}, \code{"ptumap"}, \code{"tsne"}, \code{"aligned_tsne"}.
+\code{"tsne"}, \code{"aligned_tsne"}, \code{"knetl"}, \code{"aligned_knetl"},
+\code{"cgumap"}, \code{"aligned_cgumap"}, plus \code{"cgpca"},
+\code{"ptumap"}, and legacy \code{"cgmap"}.
 Ignored for violin / box / bar.}
 
 \item{dims}{Dimensions for scatter (length 2). Default \code{1:2}.}

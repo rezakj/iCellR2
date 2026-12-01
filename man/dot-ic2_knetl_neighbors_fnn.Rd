@@ -12,6 +12,7 @@
   chunk.size = 25000L,
   soda_graph_dir = NULL,
   cell_ids = NULL,
+  source = NULL,
   n_threads = 4L,
   verbose = FALSE
 )
