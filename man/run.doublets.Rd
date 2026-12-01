@@ -17,6 +17,7 @@ run.doublets(
   features = NULL,
   pairing = c("random", "abundance"),
   scale.factor = 10000,
+  sketch = TRUE,
   sketch.cells = 50000L,
   chunk.size = 200000L,
   knn.chunk = 50000L,
@@ -48,8 +49,8 @@ Default \code{0.05}.}
 cap. Default \code{2000}.}
 
 \item{method}{Feature selection: \code{"auto"} (gene.model if present,
-else mean-rank on a cell sketch), \code{"gene.model"},
-\code{"base.mean.rank"}, or \code{"features"}.}
+else mean-rank), \code{"gene.model"}, \code{"base.mean.rank"}, or
+\code{"features"}.}
 
 \item{features}{Explicit feature ids when \code{method = "features"}.}
 
@@ -59,8 +60,14 @@ else mean-rank on a cell sketch), \code{"gene.model"},
 \item{scale.factor}{Target library size for CPM-style norm before
 \code{log2(x+1)}. Default \code{1e4}.}
 
-\item{sketch.cells}{Cells used to rank features when no gene.model.
-Default \code{50000}.}
+\item{sketch}{If \code{TRUE} (default), mean-rank HVG selection may use
+a cell sketch (\code{sketch.cells}). If \code{FALSE}, mean-rank uses
+all cells. Does not affect PCA or scoring (always all cells).}
+
+\item{sketch.cells}{Cells used to rank features when mean-rank is needed
+and \code{sketch = TRUE}. Default \code{50000}. Set to \code{NULL}
+(or \code{Inf}) for all-cell feature ranking, same as
+\code{sketch = FALSE}.}
 
 \item{chunk.size}{Cells per assay / projection chunk.}
 
@@ -85,6 +92,14 @@ each real cell is scored as the fraction of its joint-PCA neighbors that
 are artificial. Cells in the top \code{expected.doublet.rate} by score
 are called doublets.
 
+\strong{Sketch vs all cells:} when features are chosen by mean-rank
+(no \code{gene.model} / gene.stats), a cell sketch is used \emph{only}
+to rank genes for the HVG subset. PCA fit, projection, artificial
+doublets, and kNN scores always use \strong{all} cells in
+\code{cell_data}. Set \code{sketch = FALSE} or \code{sketch.cells = NULL}
+to rank features on every cell (slower on atlases; default sketch
+stays for scale).
+
 Designed for atlas scale: HVG/feature subset only (no dense gene x cell),
 sparse loaders, streamed covariance PCA (\code{.ic2_pca_cov_stream}),
 chunked artificial projection, and chunked \pkg{FNN} queries.
@@ -97,6 +112,9 @@ so \code{\link{stats.plot}} / \code{\link{qc.dashboard}} and
 \dontrun{
 obj <- qc.stats(obj)
 obj <- run.doublets(obj, expected.doublet.rate = 0.06, seed = 1)
+## All-cell HVG ranking (PCA + scores already use all cells):
+obj <- run.doublets(obj, sketch = FALSE)
+obj <- run.doublets(obj, sketch.cells = NULL)
 table(obj@cell_data$doublet)
 stats.plot(obj, out.name = "plot1_QC")
 }

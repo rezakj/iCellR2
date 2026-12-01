@@ -597,6 +597,7 @@
     expected.doublet.rate = "0.05", sim.doublet.ratio = "1",
     n.neighbors = "30", npcs = "30", n.features = "2000",
     method = "auto", pairing = "random", scale.factor = "10000",
+    sketch = TRUE, sketch.cells = "50000",
     seed = "1", chunk.size = "200000", knn.chunk = "50000",
     update.object = TRUE, verbose = TRUE
   ))
@@ -608,10 +609,22 @@
       "         -n.neighbors N -npcs N -n.features N\n",
       "         -method auto|gene.model|base.mean.rank|features\n",
       "         -pairing random|abundance -scale.factor N -seed N\n",
+      "         -sketch BOOL -sketch.cells N|null\n",
       "         -chunk.size N -knn.chunk N -verbose BOOL\n",
       "Notes:   Run after qc.stats. Writes cell_data$doublet.score\n",
-      "         and cell_data$doublet (singlet/doublet).\n"
+      "         and cell_data$doublet (singlet/doublet).\n",
+      "         Sketch is HVG mean-rank only; PCA/scores use all cells.\n",
+      "         All-cell HVG ranking: -sketch FALSE or -sketch.cells null\n"
     ))
+  }
+  sketch_cells_raw <- .ic2_cli_flag1(opts, "sketch.cells", "50000")
+  sketch_cells_arg <- if (
+    is.null(sketch_cells_raw) ||
+      tolower(as.character(sketch_cells_raw)[1L]) %in% c("null", "none", "inf", "all")
+  ) {
+    NULL
+  } else {
+    .ic2_cli_as_num(sketch_cells_raw, 50000)
   }
   .ic2_cli_mutate_soda(opts, function(obj) {
     run.doublets(
@@ -626,6 +639,8 @@
       method = .ic2_cli_flag1(opts, "method", "auto"),
       pairing = .ic2_cli_flag1(opts, "pairing", "random"),
       scale.factor = .ic2_cli_as_num(opts$scale.factor, 1e4),
+      sketch = .ic2_cli_as_logical(opts$sketch, TRUE),
+      sketch.cells = sketch_cells_arg,
       seed = .ic2_cli_as_int(opts$seed, 1L),
       chunk.size = .ic2_cli_as_int(opts$chunk.size, 200000L),
       knn.chunk = .ic2_cli_as_int(opts$knn.chunk, 50000L),

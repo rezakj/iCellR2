@@ -8,6 +8,14 @@
 #' are artificial. Cells in the top \code{expected.doublet.rate} by score
 #' are called doublets.
 #'
+#' \strong{Sketch vs all cells:} when features are chosen by mean-rank
+#' (no \code{gene.model} / gene.stats), a cell sketch is used \emph{only}
+#' to rank genes for the HVG subset. PCA fit, projection, artificial
+#' doublets, and kNN scores always use \strong{all} cells in
+#' \code{cell_data}. Set \code{sketch = FALSE} or \code{sketch.cells = NULL}
+#' to rank features on every cell (slower on atlases; default sketch
+#' stays for scale).
+#'
 #' Designed for atlas scale: HVG/feature subset only (no dense gene x cell),
 #' sparse loaders, streamed covariance PCA (\code{.ic2_pca_cov_stream}),
 #' chunked artificial projection, and chunked \pkg{FNN} queries.
@@ -30,15 +38,20 @@
 #' @param n.features Features when selecting by rank / gene.model size
 #'   cap. Default \code{2000}.
 #' @param method Feature selection: \code{"auto"} (gene.model if present,
-#'   else mean-rank on a cell sketch), \code{"gene.model"},
-#'   \code{"base.mean.rank"}, or \code{"features"}.
+#'   else mean-rank), \code{"gene.model"}, \code{"base.mean.rank"}, or
+#'   \code{"features"}.
 #' @param features Explicit feature ids when \code{method = "features"}.
 #' @param pairing Pair sampling: \code{"random"} (default) or
 #'   \code{"abundance"} (sample parents proportional to UMI depth).
 #' @param scale.factor Target library size for CPM-style norm before
 #'   \code{log2(x+1)}. Default \code{1e4}.
-#' @param sketch.cells Cells used to rank features when no gene.model.
-#'   Default \code{50000}.
+#' @param sketch If \code{TRUE} (default), mean-rank HVG selection may use
+#'   a cell sketch (\code{sketch.cells}). If \code{FALSE}, mean-rank uses
+#'   all cells. Does not affect PCA or scoring (always all cells).
+#' @param sketch.cells Cells used to rank features when mean-rank is needed
+#'   and \code{sketch = TRUE}. Default \code{50000}. Set to \code{NULL}
+#'   (or \code{Inf}) for all-cell feature ranking, same as
+#'   \code{sketch = FALSE}.
 #' @param chunk.size Cells per assay / projection chunk.
 #' @param knn.chunk Query rows per FNN chunk. Default \code{50000}.
 #' @param seed RNG seed.
@@ -52,6 +65,9 @@
 #' \dontrun{
 #' obj <- qc.stats(obj)
 #' obj <- run.doublets(obj, expected.doublet.rate = 0.06, seed = 1)
+#' ## All-cell HVG ranking (PCA + scores already use all cells):
+#' obj <- run.doublets(obj, sketch = FALSE)
+#' obj <- run.doublets(obj, sketch.cells = NULL)
 #' table(obj@cell_data$doublet)
 #' stats.plot(obj, out.name = "plot1_QC")
 #' }
@@ -73,6 +89,7 @@ run.doublets <- function(
     features = NULL,
     pairing = c("random", "abundance"),
     scale.factor = 1e4,
+    sketch = TRUE,
     sketch.cells = 50000L,
     chunk.size = 200000L,
     knn.chunk = 50000L,
@@ -89,7 +106,8 @@ run.doublets <- function(
   n.neighbors <- as.integer(n.neighbors)
   npcs <- as.integer(npcs)
   n.features <- as.integer(n.features)
-  sketch.cells <- as.integer(sketch.cells)
+  sketch <- isTRUE(sketch)
+  sketch.cells <- .ic2_doublets_resolve_sketch_cells(sketch, sketch.cells)
   expected.doublet.rate <- as.numeric(expected.doublet.rate)[1L]
   sim.doublet.ratio <- as.numeric(sim.doublet.ratio)[1L]
   scale.factor <- as.numeric(scale.factor)[1L]
@@ -166,6 +184,8 @@ run.doublets <- function(
     seed = seed,
     rep = rep
   )
+  ## Note: sketch.cells only affects mean-rank HVG selection above.
+  ## PCA / project / artificials / kNN below always use all cell_ids.
   if (length(features) < 10L) {
     stop("Fewer than 10 features available for doublet PCA.")
   }
@@ -330,6 +350,9 @@ run.doublets <- function(
     method = method,
     pairing = pairing,
     scale.factor = scale.factor,
+    sketch = sketch,
+    sketch.cells = if (is.finite(sketch.cells)) as.numeric(sketch.cells) else NA_real_,
+    sketch_scope = "hvg_mean_rank_only",
     seed = seed,
     threshold = as.numeric(thr),
     n_doublets = as.integer(sum(is_doublet)),
@@ -347,6 +370,8 @@ run.doublets <- function(
       n.neighbors = kk,
       npcs = npcs_use,
       pairing = pairing,
+      sketch = sketch,
+      sketch.cells = if (is.finite(sketch.cells)) as.numeric(sketch.cells) else NA_real_,
       seed = seed
     ),
     outputs = list(
@@ -397,6 +422,7 @@ i.doublets <- function(
     features = NULL,
     pairing = c("random", "abundance"),
     scale.factor = 1e4,
+    sketch = TRUE,
     sketch.cells = 50000L,
     chunk.size = 200000L,
     knn.chunk = 50000L,
@@ -417,6 +443,7 @@ i.doublets <- function(
     features = features,
     pairing = pairing,
     scale.factor = scale.factor,
+    sketch = sketch,
     sketch.cells = sketch.cells,
     chunk.size = chunk.size,
     knn.chunk = knn.chunk,
@@ -424,6 +451,26 @@ i.doublets <- function(
     update.object = update.object,
     verbose = verbose
   )
+}
+
+
+#' Resolve sketch.cells for mean-rank HVG selection only
+#'
+#' Returns \code{Inf} when ranking should use all cells
+#' (\code{sketch = FALSE}, \code{sketch.cells = NULL}, or non-finite).
+#'
+#' @keywords internal
+.ic2_doublets_resolve_sketch_cells <- function(sketch, sketch.cells) {
+  if (isFALSE(sketch)) return(Inf)
+  if (is.null(sketch.cells)) return(Inf)
+  if (is.logical(sketch.cells) && length(sketch.cells) == 1L) {
+    ## sketch.cells = FALSE  ->  all cells; TRUE keeps default size
+    if (isFALSE(sketch.cells)) return(Inf)
+    return(50000)
+  }
+  sc <- suppressWarnings(as.numeric(sketch.cells)[1L])
+  if (!is.finite(sc) || sc <= 0) return(Inf)
+  sc
 }
 
 
@@ -565,9 +612,21 @@ i.doublets <- function(
     }
   }
 
-  .ic2_step(rep, paste0(
-    "Features: sketch mean-rank (sketch.cells=", .ic2_fmt_num(sketch.cells), ")"
-  ))
+  n_cells <- length(cell_ids)
+  use_all <- !is.finite(sketch.cells) || sketch.cells >= n_cells
+  if (isTRUE(use_all)) {
+    .ic2_step(rep, paste0(
+      "Features: mean-rank HVG on all ", .ic2_fmt_num(n_cells),
+      " cells (opt-in; PCA fit + doublet scores always use all cells)"
+    ))
+  } else {
+    .ic2_step(rep, paste0(
+      "Features: mean-rank HVG on sketch of ",
+      .ic2_fmt_num(min(as.integer(sketch.cells), n_cells)),
+      " / ", .ic2_fmt_num(n_cells),
+      " cells (default; PCA fit + doublet scores still use all cells)"
+    ))
+  }
   .ic2_doublets_sketch_mean_rank(
     handles = handles,
     cell_ids = cell_ids,
@@ -579,7 +638,11 @@ i.doublets <- function(
 }
 
 
-#' Rank features by mean on a cell sketch (sparse rowSums)
+#' Rank features by mean on a cell sketch or all cells (sparse rowSums)
+#'
+#' Used only for HVG / feature selection. Downstream PCA and doublet scores
+#' always use the full cell set.
+#'
 #' @keywords internal
 .ic2_doublets_sketch_mean_rank <- function(
     handles,
@@ -591,11 +654,12 @@ i.doublets <- function(
 ) {
   set.seed(as.integer(seed))
   n_cells <- length(cell_ids)
-  n_sk <- min(as.integer(sketch.cells), n_cells)
-  sk <- if (n_sk < n_cells) {
-    cell_ids[sample.int(n_cells, n_sk)]
+  if (!is.finite(sketch.cells) || sketch.cells >= n_cells) {
+    n_sk <- n_cells
+    sk <- cell_ids
   } else {
-    cell_ids
+    n_sk <- max(1L, as.integer(sketch.cells))
+    sk <- cell_ids[sample.int(n_cells, n_sk)]
   }
 
   ## Feature universe from first handle (aligned across samples via union)

@@ -17,6 +17,7 @@ i.doublets(
   features = NULL,
   pairing = c("random", "abundance"),
   scale.factor = 10000,
+  sketch = TRUE,
   sketch.cells = 50000L,
   chunk.size = 200000L,
   knn.chunk = 50000L,
@@ -48,8 +49,8 @@ Default \code{0.05}.}
 cap. Default \code{2000}.}
 
 \item{method}{Feature selection: \code{"auto"} (gene.model if present,
-else mean-rank on a cell sketch), \code{"gene.model"},
-\code{"base.mean.rank"}, or \code{"features"}.}
+else mean-rank), \code{"gene.model"}, \code{"base.mean.rank"}, or
+\code{"features"}.}
 
 \item{features}{Explicit feature ids when \code{method = "features"}.}
 
@@ -59,8 +60,14 @@ else mean-rank on a cell sketch), \code{"gene.model"},
 \item{scale.factor}{Target library size for CPM-style norm before
 \code{log2(x+1)}. Default \code{1e4}.}
 
-\item{sketch.cells}{Cells used to rank features when no gene.model.
-Default \code{50000}.}
+\item{sketch}{If \code{TRUE} (default), mean-rank HVG selection may use
+a cell sketch (\code{sketch.cells}). If \code{FALSE}, mean-rank uses
+all cells. Does not affect PCA or scoring (always all cells).}
+
+\item{sketch.cells}{Cells used to rank features when mean-rank is needed
+and \code{sketch = TRUE}. Default \code{50000}. Set to \code{NULL}
+(or \code{Inf}) for all-cell feature ranking, same as
+\code{sketch = FALSE}.}
 
 \item{chunk.size}{Cells per assay / projection chunk.}
 

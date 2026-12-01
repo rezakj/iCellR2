@@ -1,3 +1,10 @@
+# iCellR2 2.0.21
+
+* `run.doublets`: clarify that the default cell sketch is only for
+  mean-rank HVG selection (not alarming); PCA fit and doublet scores
+  always use all cells. Opt-in all-cell HVG ranking via
+  `sketch = FALSE` or `sketch.cells = NULL` (default stays sketched).
+
 # iCellR2 2.0.20
 
 * `iclust` / `run.clustering`: choose embeddings with `use=` only
