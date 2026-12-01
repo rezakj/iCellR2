@@ -1,3 +1,12 @@
+# iCellR2 2.0.16
+
+* Fix `run.knetl`: knn SODA sidecars are keyed by source reduction
+  (`graphs/knetl/pca` vs `graphs/knetl/aligned_pca`) and reuse requires a
+  matching `source` in `knetl.json`. Previously both paths shared
+  `graphs/knetl/` and only checked n/k/joint, so `use = "aligned_pca"`
+  could reuse a prior `pca` graph and write an identical `aligned_knetl`
+  map. Classic neighbor / layout math is unchanged.
+
 # iCellR2 2.0.15
 
 * CRAN resubmit: cite Nature paper Damani-Yokota, et al (2026)

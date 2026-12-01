@@ -17,8 +17,9 @@
 #'   \item \strong{Larger \eqn{n}} + Euclidean: chunked \pkg{FNN}
 #'     \code{get.knnx} (exact Euclidean kNN; no \eqn{n \times n} matrix).
 #'     Neighbor index/distances may be streamed to SODA
-#'     \code{graphs/knetl/}. Edge weights are true Euclidean distances
-#'     (not the classic \code{D[MyOrd]} quirk).
+#'     \code{graphs/knetl/<source>/} (e.g. \code{graphs/knetl/pca},
+#'     \code{graphs/knetl/aligned_pca}). Edge weights are true Euclidean
+#'     distances (not the classic \code{D[MyOrd]} quirk).
 #'   \item Non-Euclidean distances above the full-dist threshold are refused.
 #' }
 #'
@@ -203,7 +204,10 @@ run.knetl <- function(
   } else {
     NULL
   }
-  graph_dir <- file.path(x@storage$root_dir, "graphs", "knetl")
+  ## Key knn sidecars by source reduction so pca / aligned_pca (and umap
+  ## family) never reuse each other's graphs. Legacy flat graphs/knetl/ is
+  ## ignored when source mismatches (see .ic2_knetl_try_reuse_knn).
+  graph_dir <- file.path(x@storage$root_dir, "graphs", "knetl", src$name)
   nn <- .ic2_knetl_neighbors(
     X,
     zoom = zoom,
@@ -214,6 +218,7 @@ run.knetl <- function(
     chunk.size = chunk.size,
     soda_graph_dir = graph_dir,
     cell_ids = cell_ids,
+    source = src$name,
     n_threads = n_threads,
     verbose = isTRUE(verbose)
   )
@@ -323,6 +328,7 @@ run.knetl <- function(
     chunk.size = 25000L,
     soda_graph_dir = NULL,
     cell_ids = NULL,
+    source = NULL,
     n_threads = 4L,
     verbose = FALSE
 ) {
@@ -336,13 +342,18 @@ run.knetl <- function(
     max.cells.full.dist <- 5000L
   }
 
-  ## Try reuse of prior SODA knn sidecar (same n / k).
+  ## Try reuse of prior SODA knn sidecar (same n / k / source).
   reused <- .ic2_knetl_try_reuse_knn(
     soda_graph_dir, n = n, k = as.integer(zoom - 1L), joint = isTRUE(joint),
-    need_edges = TRUE
+    source = source, need_edges = TRUE
   )
   if (!is.null(reused)) {
-    if (isTRUE(verbose)) message("run.knetl: reusing graphs/knetl knn sidecar.")
+    if (isTRUE(verbose)) {
+      message(
+        "run.knetl: reusing knn sidecar under ", soda_graph_dir,
+        if (!is.null(source)) paste0(" (source=", source, ")") else ""
+      )
+    }
     reused$method <- "reuse_soda"
     return(reused)
   }
@@ -376,6 +387,7 @@ run.knetl <- function(
     chunk.size = as.integer(chunk.size),
     soda_graph_dir = soda_graph_dir,
     cell_ids = cell_ids,
+    source = source,
     n_threads = as.integer(n_threads),
     verbose = isTRUE(verbose)
   )
@@ -499,6 +511,7 @@ run.knetl <- function(
     chunk.size = 25000L,
     soda_graph_dir = NULL,
     cell_ids = NULL,
+    source = NULL,
     n_threads = 4L,
     verbose = FALSE
 ) {
@@ -543,7 +556,7 @@ run.knetl <- function(
     }
     .ic2_knetl_write_knn_soda(
       soda_graph_dir, idx, distm, cell_ids, zoom, joint = FALSE,
-      method = "fnn_chunked"
+      method = "fnn_chunked", source = source
     )
     from <- rep(seq_len(n), each = k)
     to <- as.integer(as.vector(t(idx)))
@@ -615,10 +628,10 @@ run.knetl <- function(
 }
 
 
-#' Reuse SODA knn sidecar when n/k/joint match.
+#' Reuse SODA knn sidecar when n/k/joint/source match.
 #' @keywords internal
 .ic2_knetl_try_reuse_knn <- function(
-    soda_graph_dir, n, k, joint = FALSE, need_edges = TRUE
+    soda_graph_dir, n, k, joint = FALSE, source = NULL, need_edges = TRUE
 ) {
   if (is.null(soda_graph_dir) || !nzchar(as.character(soda_graph_dir)[1L])) {
     return(NULL)
@@ -638,6 +651,18 @@ run.knetl <- function(
   if (as.integer(meta$n_cells)[1L] != as.integer(n)) return(NULL)
   meta_k <- as.integer(meta$k)[1L]
   if (!is.finite(meta_k) || meta_k < as.integer(k)) return(NULL)
+  ## Refuse reuse when source reduction differs (or is missing while requested).
+  want_src <- if (is.null(source) || !nzchar(as.character(source)[1L])) {
+    NA_character_
+  } else {
+    as.character(source)[1L]
+  }
+  have_src <- as.character(meta$source %||% meta$based_on %||% "")[1L]
+  if (!is.na(want_src)) {
+    if (!nzchar(have_src) || !identical(have_src, want_src)) {
+      return(NULL)
+    }
+  }
   ## Only reuse exact FNN / full_dist sidecars -- never ANN/HNSW.
   meth <- as.character(meta$method)[1L]
   if (!is.na(meth) && grepl("hnsw|ann|pynn", meth, ignore.case = TRUE)) {
@@ -663,11 +688,11 @@ run.knetl <- function(
 }
 
 
-#' Persist knn idx/dist under SODA graphs/knetl/ (audit / lower peak reuse).
+#' Persist knn idx/dist under SODA graphs/knetl/<source>/ (audit / reuse).
 #' @keywords internal
 .ic2_knetl_write_knn_soda <- function(
     soda_graph_dir, idx, distm, cell_ids, zoom, joint = FALSE,
-    method = "fnn_chunked"
+    method = "fnn_chunked", source = NULL
 ) {
   if (is.null(soda_graph_dir) || !nzchar(as.character(soda_graph_dir)[1L])) {
     return(invisible(NULL))
@@ -675,6 +700,11 @@ run.knetl <- function(
   dir.create(soda_graph_dir, recursive = TRUE, showWarnings = FALSE)
   knn_path <- file.path(soda_graph_dir, "knn_index.h5")
   dist_path <- file.path(soda_graph_dir, "knn_dist.h5")
+  src <- if (is.null(source) || !nzchar(as.character(source)[1L])) {
+    NULL
+  } else {
+    as.character(source)[1L]
+  }
   tryCatch(
     {
       .ic2_h5_write_dense(idx, knn_path, group = "data")
@@ -687,6 +717,8 @@ run.knetl <- function(
       .ic2_soda_write_json(
         list(
           method = as.character(method)[1L],
+          source = src,
+          based_on = src,
           zoom = as.integer(zoom),
           k = as.integer(ncol(idx)),
           n_cells = as.integer(nrow(idx)),

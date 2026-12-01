@@ -2,17 +2,18 @@
 % Please edit documentation in R/F0058.run.knetl.R
 \name{.ic2_knetl_try_reuse_knn}
 \alias{.ic2_knetl_try_reuse_knn}
-\title{Reuse SODA knn sidecar when n/k/joint match.}
+\title{Reuse SODA knn sidecar when n/k/joint/source match.}
 \usage{
 .ic2_knetl_try_reuse_knn(
   soda_graph_dir,
   n,
   k,
   joint = FALSE,
+  source = NULL,
   need_edges = TRUE
 )
 }
 \description{
-Reuse SODA knn sidecar when n/k/joint match.
+Reuse SODA knn sidecar when n/k/joint/source match.
 }
 \keyword{internal}

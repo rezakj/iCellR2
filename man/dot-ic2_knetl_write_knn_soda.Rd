@@ -2,7 +2,7 @@
 % Please edit documentation in R/F0058.run.knetl.R
 \name{.ic2_knetl_write_knn_soda}
 \alias{.ic2_knetl_write_knn_soda}
-\title{Persist knn idx/dist under SODA graphs/knetl/ (audit / lower peak reuse).}
+\title{Persist knn idx/dist under SODA graphs/knetl/<source>/ (audit / reuse).}
 \usage{
 .ic2_knetl_write_knn_soda(
   soda_graph_dir,
@@ -11,10 +11,11 @@
   cell_ids,
   zoom,
   joint = FALSE,
-  method = "fnn_chunked"
+  method = "fnn_chunked",
+  source = NULL
 )
 }
 \description{
-Persist knn idx/dist under SODA graphs/knetl/ (audit / lower peak reuse).
+Persist knn idx/dist under SODA graphs/knetl/<source>/ (audit / reuse).
 }
 \keyword{internal}
