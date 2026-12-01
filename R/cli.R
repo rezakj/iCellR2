@@ -597,7 +597,7 @@
     expected.doublet.rate = "0.05", sim.doublet.ratio = "1",
     n.neighbors = "30", npcs = "30", n.features = "2000",
     method = "auto", pairing = "random", scale.factor = "10000",
-    sketch = TRUE, sketch.cells = "50000",
+    sketch = FALSE, sketch.cells = "50000",
     seed = "1", chunk.size = "200000", knn.chunk = "50000",
     update.object = TRUE, verbose = TRUE
   ))
@@ -613,8 +613,9 @@
       "         -chunk.size N -knn.chunk N -verbose BOOL\n",
       "Notes:   Run after qc.stats. Writes cell_data$doublet.score\n",
       "         and cell_data$doublet (singlet/doublet).\n",
-      "         Sketch is HVG mean-rank only; PCA/scores use all cells.\n",
-      "         All-cell HVG ranking: -sketch FALSE or -sketch.cells null\n"
+      "         Default -sketch FALSE (all-cell HVG ranking).\n",
+      "         Optional -sketch TRUE uses -sketch.cells for HVG only;\n",
+      "         PCA/scores always use all cells.\n"
     ))
   }
   sketch_cells_raw <- .ic2_cli_flag1(opts, "sketch.cells", "50000")
@@ -639,7 +640,7 @@
       method = .ic2_cli_flag1(opts, "method", "auto"),
       pairing = .ic2_cli_flag1(opts, "pairing", "random"),
       scale.factor = .ic2_cli_as_num(opts$scale.factor, 1e4),
-      sketch = .ic2_cli_as_logical(opts$sketch, TRUE),
+      sketch = .ic2_cli_as_logical(opts$sketch, FALSE),
       sketch.cells = sketch_cells_arg,
       seed = .ic2_cli_as_int(opts$seed, 1L),
       chunk.size = .ic2_cli_as_int(opts$chunk.size, 200000L),

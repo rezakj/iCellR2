@@ -258,22 +258,24 @@ qc.dashboard <- function(
   height <- max(as.numeric(height), 8.5)
 
   if (requireNamespace("ggpubr", quietly = TRUE)) {
-    # 2 x 2: scatter | genes ; UMIs | mito  (or 2 x 3 with doublet score)
+    # Original look: 2 x 2 scatter | genes ; UMIs | mito.
+    # Doublet panel is appended only when run.doublets columns exist.
+    core <- ggpubr::ggarrange(
+      p_scatter, box_n,
+      box_u, box_m,
+      ncol = 2, nrow = 2,
+      align = "hv"
+    )
     if (!is.null(box_d)) {
       grob <- ggpubr::ggarrange(
-        p_scatter, box_n, box_u,
-        box_m, box_d, ggplot2::ggplot() + ggplot2::theme_void(),
-        ncol = 3, nrow = 2,
-        align = "hv"
+        core, box_d,
+        ncol = 1, nrow = 2,
+        heights = c(2, 1),
+        align = "v"
       )
-      width <- max(width, 14)
+      height <- max(height, 11)
     } else {
-      grob <- ggpubr::ggarrange(
-        p_scatter, box_n,
-        box_u, box_m,
-        ncol = 2, nrow = 2,
-        align = "hv"
-      )
+      grob <- core
     }
     grob <- ggpubr::annotate_figure(
       grob,
@@ -285,10 +287,18 @@ qc.dashboard <- function(
       gp = grid::gpar(fontsize = 11, col = ink, fontface = "bold"),
       x = 0.01, hjust = 0
     )
-    grob <- gridExtra::arrangeGrob(
-      p_scatter, box_n, box_u, box_m,
-      ncol = 2, top = main
-    )
+    if (!is.null(box_d)) {
+      grob <- gridExtra::arrangeGrob(
+        p_scatter, box_n, box_u, box_m, box_d,
+        ncol = 2, top = main
+      )
+      height <- max(height, 11)
+    } else {
+      grob <- gridExtra::arrangeGrob(
+        p_scatter, box_n, box_u, box_m,
+        ncol = 2, top = main
+      )
+    }
   }
 
   format <- tolower(format)

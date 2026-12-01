@@ -1,9 +1,17 @@
+# iCellR2 2.0.22
+
+* `run.doublets`: default `sketch = FALSE` (all-cell HVG ranking).
+  Optional `sketch = TRUE` / `sketch.cells` still available for faster
+  HVG ranking; PCA and scores always use all cells. Atlas speed from
+  sparse loaders, streamed PCA, and chunked FNN.
+* `stats.plot` / `qc.dashboard`: keep the original QC layout; append a
+  doublet-score panel only when `doublet.score` is present.
+
 # iCellR2 2.0.21
 
-* `run.doublets`: clarify that the default cell sketch is only for
-  mean-rank HVG selection (not alarming); PCA fit and doublet scores
-  always use all cells. Opt-in all-cell HVG ranking via
-  `sketch = FALSE` or `sketch.cells = NULL` (default stays sketched).
+* `run.doublets`: clarify that cell sketch (when enabled) is only for
+  mean-rank HVG selection; PCA fit and doublet scores always use all
+  cells.
 
 # iCellR2 2.0.20
 

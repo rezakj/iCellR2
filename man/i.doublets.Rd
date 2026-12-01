@@ -17,7 +17,7 @@ i.doublets(
   features = NULL,
   pairing = c("random", "abundance"),
   scale.factor = 10000,
-  sketch = TRUE,
+  sketch = FALSE,
   sketch.cells = 50000L,
   chunk.size = 200000L,
   knn.chunk = 50000L,
@@ -60,14 +60,13 @@ else mean-rank), \code{"gene.model"}, \code{"base.mean.rank"}, or
 \item{scale.factor}{Target library size for CPM-style norm before
 \code{log2(x+1)}. Default \code{1e4}.}
 
-\item{sketch}{If \code{TRUE} (default), mean-rank HVG selection may use
-a cell sketch (\code{sketch.cells}). If \code{FALSE}, mean-rank uses
-all cells. Does not affect PCA or scoring (always all cells).}
+\item{sketch}{If \code{FALSE} (default), mean-rank HVG uses all cells.
+Set \code{TRUE} to rank HVGs on a cell sketch (\code{sketch.cells}).
+Does not affect PCA or scoring (always all cells).}
 
-\item{sketch.cells}{Cells used to rank features when mean-rank is needed
-and \code{sketch = TRUE}. Default \code{50000}. Set to \code{NULL}
-(or \code{Inf}) for all-cell feature ranking, same as
-\code{sketch = FALSE}.}
+\item{sketch.cells}{Cells used to rank features when \code{sketch = TRUE}.
+Default \code{50000}. Ignored when \code{sketch = FALSE}. \code{NULL}
+/ \code{Inf} force all-cell ranking even if \code{sketch = TRUE}.}
 
 \item{chunk.size}{Cells per assay / projection chunk.}
 

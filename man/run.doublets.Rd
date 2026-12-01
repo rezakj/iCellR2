@@ -17,7 +17,7 @@ run.doublets(
   features = NULL,
   pairing = c("random", "abundance"),
   scale.factor = 10000,
-  sketch = TRUE,
+  sketch = FALSE,
   sketch.cells = 50000L,
   chunk.size = 200000L,
   knn.chunk = 50000L,
@@ -60,14 +60,13 @@ else mean-rank), \code{"gene.model"}, \code{"base.mean.rank"}, or
 \item{scale.factor}{Target library size for CPM-style norm before
 \code{log2(x+1)}. Default \code{1e4}.}
 
-\item{sketch}{If \code{TRUE} (default), mean-rank HVG selection may use
-a cell sketch (\code{sketch.cells}). If \code{FALSE}, mean-rank uses
-all cells. Does not affect PCA or scoring (always all cells).}
+\item{sketch}{If \code{FALSE} (default), mean-rank HVG uses all cells.
+Set \code{TRUE} to rank HVGs on a cell sketch (\code{sketch.cells}).
+Does not affect PCA or scoring (always all cells).}
 
-\item{sketch.cells}{Cells used to rank features when mean-rank is needed
-and \code{sketch = TRUE}. Default \code{50000}. Set to \code{NULL}
-(or \code{Inf}) for all-cell feature ranking, same as
-\code{sketch = FALSE}.}
+\item{sketch.cells}{Cells used to rank features when \code{sketch = TRUE}.
+Default \code{50000}. Ignored when \code{sketch = FALSE}. \code{NULL}
+/ \code{Inf} force all-cell ranking even if \code{sketch = TRUE}.}
 
 \item{chunk.size}{Cells per assay / projection chunk.}
 
@@ -92,13 +91,14 @@ each real cell is scored as the fraction of its joint-PCA neighbors that
 are artificial. Cells in the top \code{expected.doublet.rate} by score
 are called doublets.
 
-\strong{Sketch vs all cells:} when features are chosen by mean-rank
-(no \code{gene.model} / gene.stats), a cell sketch is used \emph{only}
-to rank genes for the HVG subset. PCA fit, projection, artificial
-doublets, and kNN scores always use \strong{all} cells in
-\code{cell_data}. Set \code{sketch = FALSE} or \code{sketch.cells = NULL}
-to rank features on every cell (slower on atlases; default sketch
-stays for scale).
+\strong{Sketch vs all cells:} mean-rank HVG selection (when no
+\code{gene.model} / gene.stats) defaults to \strong{all cells}
+(\code{sketch = FALSE}). Optional \code{sketch = TRUE} /
+\code{sketch.cells} speeds HVG ranking on atlases only; it does not
+change PCA fit, projection, artificial doublets, or kNN scores, which
+always use every cell in \code{cell_data}. Million-cell speed comes from
+sparse loaders, streamed PCA, and chunked FNN  -  not from default HVG
+sketching.
 
 Designed for atlas scale: HVG/feature subset only (no dense gene x cell),
 sparse loaders, streamed covariance PCA (\code{.ic2_pca_cov_stream}),
@@ -112,9 +112,8 @@ so \code{\link{stats.plot}} / \code{\link{qc.dashboard}} and
 \dontrun{
 obj <- qc.stats(obj)
 obj <- run.doublets(obj, expected.doublet.rate = 0.06, seed = 1)
-## All-cell HVG ranking (PCA + scores already use all cells):
-obj <- run.doublets(obj, sketch = FALSE)
-obj <- run.doublets(obj, sketch.cells = NULL)
+## Optional faster HVG ranking on atlases (PCA + scores still all cells):
+obj <- run.doublets(obj, sketch = TRUE, sketch.cells = 50000L)
 table(obj@cell_data$doublet)
 stats.plot(obj, out.name = "plot1_QC")
 }
