@@ -430,6 +430,12 @@ NULL
 }
 
 #' Resolve a soda.json path against the SODA root
+#'
+#' Relative paths that accidentally include the SODA folder name itself
+#' (e.g. \code{Project.soda/metadata/cell_data.tsv} when \code{root} is
+#' already \code{.../Project.soda}) are stripped so we do not nest a second
+#' copy under \code{root/Project.soda/...}.
+#'
 #' @keywords internal
 .ic2_soda_path_abs <- function(root, path) {
   if (is.null(path) || length(path) < 1L) return(NULL)
@@ -439,6 +445,24 @@ NULL
     return(normalizePath(root, winslash = "/", mustWork = FALSE))
   }
   is_abs <- grepl("^(~/|/|[A-Za-z]:[/\\\\]|\\\\\\\\)", path)
+  if (!is_abs) {
+    root_n <- normalizePath(as.character(root)[1L], winslash = "/", mustWork = FALSE)
+    bn <- basename(root_n)
+    if (nzchar(bn)) {
+      ## Strip repeated "Basename.soda/" prefixes from portable relatives.
+      repeat {
+        pref_fwd <- paste0(bn, "/")
+        pref_back <- paste0(bn, "\\")
+        if (startsWith(path, pref_fwd)) {
+          path <- substring(path, nchar(pref_fwd) + 1L)
+        } else if (startsWith(path, pref_back)) {
+          path <- substring(path, nchar(pref_back) + 1L)
+        } else {
+          break
+        }
+      }
+    }
+  }
   if (is_abs) {
     return(normalizePath(path.expand(path), winslash = "/", mustWork = FALSE))
   }
@@ -2477,6 +2501,51 @@ open.soda <- function(path, modality = NULL, verbose = TRUE) {
   if (is.null(cell_data)) cell_data <- data.frame(row.names = character(0))
   if (is.null(sample_data)) {
     sample_data <- data.frame(sample_id = character(0), stringsAsFactors = FALSE)
+  }
+
+  ## If doublet cols were not persisted into cell_data.tsv but the sidecar
+  ## exists, merge now so cell.filter / gene.plot see them after open.soda.
+  dbl_tsv <- file.path(meta.dir, "qc", "doublets.tsv")
+  if (is.data.frame(cell_data) && nrow(cell_data) > 0L &&
+      file.exists(dbl_tsv) &&
+      (!"doublet.score" %in% colnames(cell_data) ||
+         !"doublet" %in% colnames(cell_data))) {
+    tab <- tryCatch(
+      utils::read.delim(
+        dbl_tsv, sep = "\t", stringsAsFactors = FALSE, check.names = FALSE
+      ),
+      error = function(e) NULL
+    )
+    if (!is.null(tab) && "cell_id" %in% names(tab)) {
+      ids <- as.character(tab$cell_id)
+      rn <- rownames(cell_data)
+      if (is.null(rn) && "cell_id" %in% colnames(cell_data)) {
+        rn <- as.character(cell_data$cell_id)
+        rownames(cell_data) <- rn
+      }
+      if (!is.null(rn) && length(rn)) {
+        idx <- match(as.character(rn), ids)
+        ok <- !is.na(idx)
+        if (any(ok)) {
+          if (!"doublet.score" %in% colnames(cell_data) &&
+              "doublet.score" %in% names(tab)) {
+            cell_data$doublet.score <- NA_real_
+            cell_data$doublet.score[ok] <- as.numeric(
+              tab$doublet.score[idx[ok]]
+            )
+          }
+          if (!"doublet" %in% colnames(cell_data) &&
+              "doublet" %in% names(tab)) {
+            cell_data$doublet <- NA_character_
+            cell_data$doublet[ok] <- as.character(tab$doublet[idx[ok]])
+          }
+          .ic2_step(rep, paste0(
+            "Merged doublet calls from metadata/qc/doublets.tsv (",
+            .ic2_fmt_num(sum(ok)), " cells)"
+          ))
+        }
+      }
+    }
   }
 
   .ic2_step(rep, "[3/3] Rebuilding modality handles")

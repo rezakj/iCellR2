@@ -16,7 +16,9 @@
 #'   \item genes per cell (\code{nGenes})
 #'   \item UMIs per cell (\code{UMIs})
 #'   \item optional doublet score / called-doublet gates (after
-#'         \code{\link{run.doublets}})
+#'         \code{\link{run.doublets}}; auto-loads
+#'         \code{metadata/qc/doublets.tsv} into \code{cell_data} when those
+#'         columns are missing but the sidecar exists)
 #'   \item explicit cell ids to drop or keep
 #'   \item optional gene expression gate (OR across genes): keep cells with
 #'         expression \eqn{\ge} \code{filter.by.gene.exp.min} for at least
@@ -24,7 +26,8 @@
 #' }
 #'
 #' Run \code{\link{qc.stats}} before mito / nGenes / UMI filters. Run
-#' \code{\link{run.doublets}} before doublet score / call filters.
+#' \code{\link{run.doublets}} before doublet score / call filters (or keep
+#' \code{metadata/qc/doublets.tsv} from a prior run).
 #'
 #' @param x An object of class \code{iCellR2}.
 #' @param modality Modality to filter. Default \code{"rna"}.
@@ -34,12 +37,13 @@
 #' @param min.genes,max.genes Allowed genes-per-cell range.
 #' @param min.umis,max.umis Allowed UMI-per-cell range.
 #' @param max.doublet.score Optional upper bound on
-#'   \code{cell_data$doublet.score}. Default \code{NULL} (no score gate;
-#'   \code{\link{run.doublets}} not required). When set, cells with
-#'   score \eqn{\le} this value are kept.
+#'   \code{cell_data$doublet.score}. Default \code{NULL} (no score gate).
+#'   When set, cells with score \eqn{\le} this value are kept. If the column
+#'   is missing, loads \code{metadata/qc/doublets.tsv} when present.
 #' @param remove.called.doublets If \code{TRUE}, drop cells whose
 #'   \code{cell_data$doublet} call equals \code{"doublet"} (case-insensitive).
-#'   Default \code{FALSE}. Requires \code{\link{run.doublets}} first.
+#'   Default \code{FALSE}. If the column is missing, loads
+#'   \code{metadata/qc/doublets.tsv} when present.
 #' @param filter.by.cell.id Optional character vector of cell ids to remove.
 #' @param keep.cell.id Optional character vector of cell ids to retain
 #'   (mutually exclusive with \code{filter.by.cell.id}).
@@ -165,6 +169,21 @@ cell.filter <- function(
   ## Optional doublet gates (defaults: off — run.doublets not required).
   remove.called.doublets <- isTRUE(remove.called.doublets)
   use_score_gate <- !is.null(max.doublet.score)
+  if (use_score_gate || remove.called.doublets) {
+    need_score <- use_score_gate && !"doublet.score" %in% colnames(cd)
+    need_call <- remove.called.doublets && !"doublet" %in% colnames(cd)
+    if (need_score || need_call) {
+      merged <- .ic2_ensure_doublet_cols(x, persist = TRUE)
+      x <- merged$x
+      cd <- x@cell_data
+      if (isTRUE(merged$loaded)) {
+        .ic2_step(rep, paste0(
+          "[Doublet] loaded calls from ", basename(dirname(merged$path)), "/",
+          basename(merged$path)
+        ))
+      }
+    }
+  }
   if (use_score_gate) {
     max.doublet.score <- as.numeric(max.doublet.score)[1L]
     if (!is.finite(max.doublet.score)) {
@@ -172,8 +191,9 @@ cell.filter <- function(
     }
     if (!"doublet.score" %in% colnames(cd)) {
       stop(
-        "cell_data$doublet.score is missing. Run run.doublets() first ",
-        "before filtering with max.doublet.score."
+        "cell_data$doublet.score is missing and metadata/qc/doublets.tsv ",
+        "was not found. Run run.doublets() first before filtering with ",
+        "max.doublet.score."
       )
     }
     scores <- as.numeric(cd[["doublet.score"]])
@@ -190,8 +210,9 @@ cell.filter <- function(
   if (remove.called.doublets) {
     if (!"doublet" %in% colnames(cd)) {
       stop(
-        "cell_data$doublet is missing. Run run.doublets() first ",
-        "before filtering with remove.called.doublets = TRUE."
+        "cell_data$doublet is missing and metadata/qc/doublets.tsv was not ",
+        "found. Run run.doublets() first before filtering with ",
+        "remove.called.doublets = TRUE."
       )
     }
     call <- tolower(trimws(as.character(cd[["doublet"]])))

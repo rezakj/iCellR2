@@ -1,3 +1,11 @@
+# iCellR2 2.0.29
+
+* `cell.filter` / `open.soda`: if `doublet.score` / `doublet` are missing
+  from `cell_data` but `metadata/qc/doublets.tsv` exists, auto-merge those
+  columns (and persist into canonical `metadata/cell_data.tsv` on filter).
+* Fix SODA relative `metadata_paths` that re-prefix the archive folder name
+  (avoid nested `Project.soda/Project.soda/metadata/...` on persist).
+
 # iCellR2 2.0.28
 
 * `stats.plot` / `qc.dashboard`: restore classic F0005 2×2 QC only (UMI ×

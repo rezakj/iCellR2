@@ -404,6 +404,102 @@ run.doublets <- function(
   x
 }
 
+#' Path to SODA \code{metadata/qc/doublets.tsv} when present
+#' @keywords internal
+.ic2_doublets_tsv_path <- function(x) {
+  root <- tryCatch(x@storage$root_dir, error = function(e) NULL)
+  if (is.null(root) || !nzchar(as.character(root)[1L])) {
+    return(NA_character_)
+  }
+  p <- file.path(as.character(root)[1L], "metadata", "qc", "doublets.tsv")
+  if (file.exists(p)) {
+    normalizePath(p, winslash = "/", mustWork = FALSE)
+  } else {
+    NA_character_
+  }
+}
+
+#' Merge \code{doublet.score} / \code{doublet} from \code{doublets.tsv} into cell_data
+#'
+#' Used when columns are missing from \code{cell_data} but
+#' \code{metadata/qc/doublets.tsv} exists (e.g. after \code{open.soda} when
+#' an older \code{cell_data.tsv} was loaded). Optionally persists the merged
+#' table to the canonical SODA \code{metadata/cell_data.tsv}.
+#'
+#' @keywords internal
+.ic2_ensure_doublet_cols <- function(x, persist = TRUE) {
+  cd <- x@cell_data
+  if (is.null(cd) || !is.data.frame(cd) || nrow(cd) < 1L) {
+    return(list(x = x, loaded = FALSE, path = NA_character_))
+  }
+  has_score <- "doublet.score" %in% colnames(cd)
+  has_call <- "doublet" %in% colnames(cd)
+  if (isTRUE(has_score) && isTRUE(has_call)) {
+    return(list(x = x, loaded = FALSE, path = NA_character_))
+  }
+
+  path <- .ic2_doublets_tsv_path(x)
+  if (is.na(path)) {
+    return(list(x = x, loaded = FALSE, path = NA_character_))
+  }
+
+  tab <- utils::read.delim(
+    path, sep = "\t", stringsAsFactors = FALSE, check.names = FALSE
+  )
+  if (!"cell_id" %in% names(tab)) {
+    stop("doublets.tsv is missing a 'cell_id' column: ", path)
+  }
+  ids <- as.character(tab$cell_id)
+  rn <- rownames(cd)
+  if (is.null(rn) || !length(rn)) {
+    if ("cell_id" %in% colnames(cd)) {
+      rn <- as.character(cd$cell_id)
+      rownames(cd) <- rn
+    } else {
+      stop("cell_data has no rownames / cell_id; cannot merge doublets.tsv.")
+    }
+  }
+  idx <- match(as.character(rn), ids)
+  n_hit <- sum(!is.na(idx))
+  if (n_hit < 1L) {
+    stop(
+      "No cell_id overlap between cell_data and doublets.tsv (", path, ")."
+    )
+  }
+
+  if (!has_score) {
+    if (!"doublet.score" %in% names(tab)) {
+      stop("doublets.tsv is missing 'doublet.score': ", path)
+    }
+    cd[["doublet.score"]] <- NA_real_
+    ok <- !is.na(idx)
+    cd[["doublet.score"]][ok] <- as.numeric(tab[["doublet.score"]][idx[ok]])
+  }
+  if (!has_call) {
+    if (!"doublet" %in% names(tab)) {
+      stop("doublets.tsv is missing 'doublet': ", path)
+    }
+    cd[["doublet"]] <- NA_character_
+    ok <- !is.na(idx)
+    cd[["doublet"]][ok] <- as.character(tab[["doublet"]][idx[ok]])
+  }
+
+  x@cell_data <- cd
+  if (isTRUE(persist)) {
+    root <- tryCatch(x@storage$root_dir, error = function(e) NULL)
+    if (!is.null(root) && nzchar(as.character(root)[1L])) {
+      canon <- file.path(as.character(root)[1L], "metadata", "cell_data.tsv")
+      ## Always refresh the canonical table open.soda loads.
+      if (is.null(x@storage$metadata_paths) || !is.list(x@storage$metadata_paths)) {
+        x@storage$metadata_paths <- list()
+      }
+      x@storage$metadata_paths$cell_data <- canon
+    }
+    x <- .ic2_persist_cell_data(x)
+  }
+  list(x = x, loaded = TRUE, path = path)
+}
+
 
 #' Alias for \code{\link{run.doublets}}
 #' @inheritParams run.doublets

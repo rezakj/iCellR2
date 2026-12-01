@@ -43,13 +43,14 @@ gates (and for optional physical rewrite). Default: active assay.}
 \item{min.umis, max.umis}{Allowed UMI-per-cell range.}
 
 \item{max.doublet.score}{Optional upper bound on
-\code{cell_data$doublet.score}. Default \code{NULL} (no score gate;
-\code{\link{run.doublets}} not required). When set, cells with
-score \eqn{\le} this value are kept.}
+\code{cell_data$doublet.score}. Default \code{NULL} (no score gate).
+When set, cells with score \eqn{\le} this value are kept. If the column
+is missing, loads \code{metadata/qc/doublets.tsv} when present.}
 
 \item{remove.called.doublets}{If \code{TRUE}, drop cells whose
 \code{cell_data$doublet} call equals \code{"doublet"} (case-insensitive).
-Default \code{FALSE}. Requires \code{\link{run.doublets}} first.}
+Default \code{FALSE}. If the column is missing, loads
+\code{metadata/qc/doublets.tsv} when present.}
 
 \item{filter.by.cell.id}{Optional character vector of cell ids to remove.}
 
@@ -100,7 +101,9 @@ Filtering criteria (combined with AND across categories):
 \item genes per cell (\code{nGenes})
 \item UMIs per cell (\code{UMIs})
 \item optional doublet score / called-doublet gates (after
-\code{\link{run.doublets}})
+\code{\link{run.doublets}}; auto-loads
+\code{metadata/qc/doublets.tsv} into \code{cell_data} when those
+columns are missing but the sidecar exists)
 \item explicit cell ids to drop or keep
 \item optional gene expression gate (OR across genes): keep cells with
 expression \eqn{\ge} \code{filter.by.gene.exp.min} for at least
@@ -108,7 +111,8 @@ one listed gene (evaluated in chunks on disk)
 }
 
 Run \code{\link{qc.stats}} before mito / nGenes / UMI filters. Run
-\code{\link{run.doublets}} before doublet score / call filters.
+\code{\link{run.doublets}} before doublet score / call filters (or keep
+\code{metadata/qc/doublets.tsv} from a prior run).
 }
 \examples{
 \dontrun{
