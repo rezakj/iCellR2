@@ -2111,7 +2111,9 @@
       "                    tsne|aligned_tsne|knetl|aligned_knetl|\n",
       "                    cgumap|aligned_cgumap|violin|boxplot|barplot\n",
       "         -out FILE.png -interactive BOOL -out.name PREFIX\n",
-      "Notes:   -reduction is deprecated; pass the embedding as -plot.type.\n"
+      "Notes:   -gene may include meta:COL (cell_data), e.g. meta:nGenes.\n",
+      "         Plain names matching cell_data are treated as metadata.\n",
+      "         -reduction is deprecated; pass the embedding as -plot.type.\n"
     ))
   }
   genes <- .ic2_cli_genes(opts)

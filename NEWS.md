@@ -1,3 +1,12 @@
+# iCellR2 2.0.26
+
+* `gene.plot`: plot `cell_data` metadata via `gene = "meta:COL"` (e.g.
+  `meta:nGenes`, `meta:UMIs`, `meta:mito.percent`, `meta:doublet.score`)
+  or a plain name that exactly matches a column (metadata preferred over
+  gene). Numeric → continuous scale; character/factor → discrete colours
+  on embeddings. Works with embedding / violin / boxplot / barplot.
+  Clear error if a forced `meta:` column is missing.
+
 # iCellR2 2.0.25
 
 * `cell.filter`: optional `max.doublet.score` and
