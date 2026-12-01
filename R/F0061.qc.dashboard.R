@@ -5,8 +5,8 @@
 #' calling \code{\link{cell.filter}}. Optionally also writes static
 #' publication exports. When \code{doublet.score} is present (from
 #' \code{\link{run.doublets}}), appends doublet diagnostics: nGenes vs
-#' log10(UMI) coloured by continuous score (gray–white–red; auto-binned
-#' mean score for large n) and a stats.plot-style score violin/box by
+#' log10(UMI) coloured by continuous score (gray→red; auto-binned mean
+#' score for large n) and a stats.plot-style score violin/box by
 #' \code{group.by}. Core QC panels are unchanged when those columns are
 #' absent.
 #'
@@ -215,9 +215,6 @@ qc.dashboard <- function(
   lim_g <- pad(lim_g)
   lim_u <- pad(lim_u)
 
-  umi_lab <- function(x) {
-    format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
-  }
   p_scatter <- ggplot2::ggplot(
     df,
     ggplot2::aes(.data$nGenes, .data$UMIs, colour = .data$mito.percent)
@@ -227,7 +224,13 @@ qc.dashboard <- function(
       colours = c("#E8E8E8", "#F4A582", "#B2182B"),
       name = "mito%"
     ) +
-    ggplot2::scale_y_continuous(labels = umi_lab) +
+    ggplot2::scale_y_continuous(
+      breaks = {
+        br <- pretty(lim_u, n = 5)
+        br[is.finite(br)]
+      },
+      labels = .ic2_qc_umi_labels
+    ) +
     ggplot2::coord_cartesian(xlim = lim_g, ylim = lim_u, expand = FALSE) +
     ggplot2::labs(
       title = "UMI  x  genes",
@@ -350,10 +353,45 @@ qc.dashboard <- function(
   50000L
 }
 
-#' Default continuous doublet.score heatmap: gray -> white -> red.
+#' Default continuous doublet.score heatmap: gray -> red (same family as mito%).
 #' @keywords internal
 .ic2_qc_dbl_score_cols <- function() {
-  c("#737373", "#F7F7F7", "#FFFFFF", "#FCAE91", "#B2182B")
+  c("#E8E8E8", "#F4A582", "#B2182B")
+}
+
+#' Integer / comma labels for raw UMI counts (classic stats.plot style).
+#' @keywords internal
+.ic2_qc_umi_labels <- function(x) {
+  x <- as.numeric(x)
+  out <- rep(NA_character_, length(x))
+  ok <- is.finite(x)
+  if (any(ok)) {
+    out[ok] <- format(
+      round(x[ok]),
+      big.mark = ",",
+      scientific = FALSE,
+      trim = TRUE
+    )
+  }
+  out
+}
+
+#' Clean tick labels for log10(UMI) axes.
+#' @keywords internal
+.ic2_qc_log10_umi_labels <- function(x) {
+  x <- as.numeric(x)
+  out <- rep(NA_character_, length(x))
+  ok <- is.finite(x)
+  if (any(ok)) {
+    ## Prefer short decimals (3, 3.5, 4) without trailing noise
+    xr <- round(x[ok], 2)
+    out[ok] <- ifelse(
+      abs(xr - round(xr)) < 1e-8,
+      format(as.integer(round(xr)), trim = TRUE),
+      format(xr, trim = TRUE, scientific = FALSE)
+    )
+  }
+  out
 }
 
 #' Doublet diagnostic panels for static stats.plot / qc.dashboard
@@ -388,6 +426,13 @@ qc.dashboard <- function(
   thr <- .ic2_qc_dbl_bin_threshold(n)
   use_bin <- n >= thr
   score_cols <- .ic2_qc_dbl_score_cols()
+  lim_log <- range(d$log10_UMI[is.finite(d$log10_UMI)], na.rm = TRUE)
+  if (!all(is.finite(lim_log))) lim_log <- c(2, 5)
+  pad_log <- diff(lim_log)
+  if (!is.finite(pad_log) || pad_log <= 0) pad_log <- 1
+  lim_log <- c(lim_log[1] - 0.04 * pad_log, lim_log[2] + 0.04 * pad_log)
+  log_breaks <- pretty(lim_log, n = 5)
+  log_breaks <- log_breaks[is.finite(log_breaks)]
 
   if (isTRUE(use_bin)) {
     ## Prefer hex mean-score when hexbin is available; else rectangular bins.
@@ -422,10 +467,15 @@ qc.dashboard <- function(
       )
     }
     p_sc <- p_sc +
+      ggplot2::scale_y_continuous(
+        breaks = log_breaks,
+        labels = .ic2_qc_log10_umi_labels
+      ) +
+      ggplot2::coord_cartesian(ylim = lim_log) +
       ggplot2::labs(
         title = "Detected genes  x  log10(UMI)",
         subtitle = sub_sc,
-        x = "nGenes", y = "log10(UMIs)"
+        x = "nGenes", y = expression(log[10](UMIs))
       ) +
       theme_qc +
       ggplot2::theme(legend.position = "right")
@@ -452,16 +502,24 @@ qc.dashboard <- function(
         )
     }
     p_sc <- p_sc +
+      ggplot2::scale_y_continuous(
+        breaks = log_breaks,
+        labels = .ic2_qc_log10_umi_labels
+      ) +
+      ggplot2::coord_cartesian(ylim = lim_log) +
       ggplot2::labs(
         title = "Detected genes  x  log10(UMI)",
         subtitle = sprintf(
           "Colour = doublet.score; outlined = called doublets  |  n=%s",
           format(n, big.mark = ",")
         ),
-        x = "nGenes", y = "log10(UMIs)"
+        x = "nGenes", y = expression(log[10](UMIs))
       ) +
       theme_qc +
-      ggplot2::theme(legend.position = "right")
+      ggplot2::theme(
+        legend.position = "right",
+        axis.text.x = ggplot2::element_text(angle = 0, hjust = 0.5)
+      )
   }
 
   if (is.null(n_cond)) n_cond <- nlevels(d$condition_id)
@@ -593,8 +651,17 @@ qc.dashboard <- function(
 
   ## Keep UMI y-scale independent and readable (raw counts, not nGenes).
   if (identical(yvar, "UMIs")) {
+    yv <- as.numeric(df[[yvar]])
+    yv <- yv[is.finite(yv)]
+    umi_breaks <- if (length(yv)) {
+      br <- pretty(range(yv), n = 5)
+      br[is.finite(br)]
+    } else {
+      ggplot2::waiver()
+    }
     p <- p + ggplot2::scale_y_continuous(
-      labels = function(x) format(x, big.mark = ",", scientific = FALSE, trim = TRUE)
+      breaks = umi_breaks,
+      labels = .ic2_qc_umi_labels
     )
   }
   if (identical(yvar, "doublet.score")) {
@@ -802,7 +869,7 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
           </div>
         </div>
         <div class="plot" id="sc-dbl"></div>
-        <p class="fig-legend" id="sc-dbl-why">Colour = doublet.score (gray–white–red). Large n uses binned mean score.</p>
+        <p class="fig-legend" id="sc-dbl-why">Colour = doublet.score (gray→red). Large n uses binned mean score.</p>
       </div>
       <div class="card">
         <div class="card-head"><span class="title">Doublet score / cell</span>
@@ -959,7 +1026,6 @@ window.SODA_DASH = ',
   function drawBoxes(f){
     const t=theme();
     const xAngle=nCond>8?60:nCond>5?35:0;
-    const scoreCols=[[0,"#737373"],[0.25,"#F7F7F7"],[0.5,"#FFFFFF"],[0.75,"#FCAE91"],[1,"#B2182B"]];
     const boxes=[["box-g","nGenes","Genes / cell","nGenes",f.min_genes],
      ["box-u","UMIs","UMIs / cell","number of UMIs per cell",f.min_umis],
      ["box-m","mito.percent","Mito % / cell","mito.percent",f.max_mito]];
@@ -990,7 +1056,7 @@ window.SODA_DASH = ',
     const logu=qc.map(r=>Math.log10(Math.max(+r.UMIs,1)));
     const score=qc.map(r=>+r["doublet.score"]);
     const call=qc.map(r=>String(r.doublet||""));
-    const scoreCols=[[0,"#737373"],[0.25,"#F7F7F7"],[0.5,"#FFFFFF"],[0.75,"#FCAE91"],[1,"#B2182B"]];
+    const scoreCols=[[0,"#E8E8E8"],[0.5,"#F4A582"],[1,"#B2182B"]];
     const why=document.getElementById("sc-dbl-why");
     if(useBin){
       why.textContent="Binned mean doublet.score (auto for n>="+thr.toLocaleString()+").";
@@ -1010,7 +1076,7 @@ window.SODA_DASH = ',
       }), Object.assign({}, cfg, {toImageButtonOptions:{format:"png",filename:"QC_sc-dbl",height:800,width:1200,scale:2}}));
     } else {
       const isDbl=call.map(c=>c==="doublet");
-      why.textContent="Colour = doublet.score (gray–white–red); black rings = called doublets.";
+      why.textContent="Colour = doublet.score (gray→red); black rings = called doublets.";
       const traces=[{
         type:"scattergl", mode:"markers", name:"cells",
         x:ngenes, y:logu, customdata:score,

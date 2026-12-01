@@ -1,3 +1,9 @@
+# iCellR2 2.0.27
+
+* `stats.plot` / `qc.dashboard`: harden UMI y-axis integer/comma labels;
+  fix log10(UMI) tick range/labels on the doublet genes×UMI panel; score
+  heatmap palette is gray→red (same family as the mito UMI×genes plot).
+
 # iCellR2 2.0.26
 
 * `gene.plot`: plot `cell_data` metadata via `gene = "meta:COL"` (e.g.
