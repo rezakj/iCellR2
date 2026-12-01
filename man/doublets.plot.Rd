@@ -60,10 +60,15 @@ Layout (2 x 2), styled like classic \code{\link{stats.plot}}:
 \enumerate{
 \item Detected genes x log10(UMI), colour = doublet.score (gray to red;
 auto-binned mean score for large n; called doublets outlined)
-\item Doublet score violin/box by \code{group.by}
-\item UMIs x nGenes, colour = doublet.score (gray to red)
-\item Doublet score vs UMIs
+\item Doublet score violin/box by \code{group.by}, with call threshold
+\item UMIs x nGenes, colour = doublet.score (called doublets outlined)
+\item Score histogram with call-threshold line and \%\% called
 }
+
+The call threshold is inferred as the minimum \code{doublet.score} among
+cells labelled \code{doublet} (the quantile cut from
+\code{expected.doublet.rate} in \code{\link{run.doublets}}). When
+\code{x@params$qc$doublets$threshold} is present it is preferred.
 }
 \examples{
 \dontrun{

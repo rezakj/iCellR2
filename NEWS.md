@@ -1,3 +1,10 @@
+# iCellR2 2.0.32
+
+* `doublets.plot`: annotate call threshold and % called (from labels /
+  stored `params$qc$doublets$threshold`); outline called doublets on
+  scatter/hex panels; replace score-vs-UMIs with a score histogram +
+  threshold line (png/html).
+
 # iCellR2 2.0.31
 
 * ASCII-clean tip R sources (CRAN Non-ASCII check).

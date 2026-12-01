@@ -4,7 +4,7 @@
 \alias{.ic2_doublets_plot_write_html}
 \title{Lightweight Plotly HTML for doublets.plot}
 \usage{
-.ic2_doublets_plot_write_html(df, file, bins = 60L)
+.ic2_doublets_plot_write_html(df, file, bins = 60L, call_stats = NULL)
 }
 \description{
 Lightweight Plotly HTML for doublets.plot

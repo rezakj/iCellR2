@@ -10,10 +10,15 @@
 #' \enumerate{
 #'   \item Detected genes x log10(UMI), colour = doublet.score (gray to red;
 #'         auto-binned mean score for large n; called doublets outlined)
-#'   \item Doublet score violin/box by \code{group.by}
-#'   \item UMIs x nGenes, colour = doublet.score (gray to red)
-#'   \item Doublet score vs UMIs
+#'   \item Doublet score violin/box by \code{group.by}, with call threshold
+#'   \item UMIs x nGenes, colour = doublet.score (called doublets outlined)
+#'   \item Score histogram with call-threshold line and %% called
 #' }
+#'
+#' The call threshold is inferred as the minimum \code{doublet.score} among
+#' cells labelled \code{doublet} (the quantile cut from
+#' \code{expected.doublet.rate} in \code{\link{run.doublets}}). When
+#' \code{x@params$qc$doublets$threshold} is present it is preferred.
 #'
 #' @param x An \code{iCellR2} object.
 #' @param out.name Output path prefix (no extension). Default
@@ -127,6 +132,18 @@ doublets.plot <- function(
     ))
   }
 
+  thr_param <- tryCatch(
+    as.numeric(x@params$qc$doublets$threshold)[1L],
+    error = function(e) NA_real_
+  )
+  call_stats <- .ic2_dbl_plot_call_stats(df, thr = thr_param)
+  .ic2_step(rep, paste0(
+    "Call: thr",
+    if (is.finite(call_stats$thr)) paste0("=", signif(call_stats$thr, 3)) else " = NA",
+    "  |  called ", .ic2_fmt_num(call_stats$n_call),
+    " (", sprintf("%.1f", call_stats$pct), "%)"
+  ))
+
   out_stem <- .ic2_doublets_plot_stem(out.name)
   written <- character()
 
@@ -144,7 +161,8 @@ doublets.plot <- function(
         bins = bins,
         width = width,
         height = height,
-        dpi = dpi
+        dpi = dpi,
+        call_stats = call_stats
       )
       written <- c(written, stats::setNames(fpath, fmt))
     }
@@ -153,7 +171,9 @@ doublets.plot <- function(
   if ("html" %in% format) {
     .ic2_step(rep, "Writing interactive HTML")
     fhtml <- paste0(out_stem, ".html")
-    .ic2_doublets_plot_write_html(df, fhtml, bins = bins)
+    .ic2_doublets_plot_write_html(
+      df, fhtml, bins = bins, call_stats = call_stats
+    )
     written <- c(written, html = fhtml)
   }
 
@@ -184,6 +204,12 @@ doublets.plot <- function(
   c("#E8E8E8", "#F4A582", "#B2182B")
 }
 
+#' Called-doublet highlight colour (outline / hist fill accent).
+#' @keywords internal
+.ic2_dbl_plot_call_col <- function() {
+  "#1B1B1B"
+}
+
 #' @keywords internal
 .ic2_dbl_plot_bin_threshold <- function(n) {
   n <- as.integer(n)[1L]
@@ -191,6 +217,49 @@ doublets.plot <- function(
   if (n >= 2e5) return(25000L)
   if (n >= 1e5) return(40000L)
   50000L
+}
+
+#' Infer call threshold and %% called from labels (or stored thr).
+#' @keywords internal
+.ic2_dbl_plot_call_stats <- function(df, thr = NA_real_) {
+  n <- nrow(df)
+  called <- !is.na(df$doublet) & df$doublet == "doublet"
+  n_call <- sum(called, na.rm = TRUE)
+  pct <- if (is.finite(n) && n > 0L) 100 * n_call / n else NA_real_
+  thr <- as.numeric(thr)[1L]
+  if (!is.finite(thr) && n_call > 0L) {
+    thr <- suppressWarnings(min(df$doublet.score[called], na.rm = TRUE))
+  }
+  if (!is.finite(thr)) thr <- NA_real_
+  list(
+    n = as.integer(n),
+    n_call = as.integer(n_call),
+    pct = as.numeric(pct),
+    thr = as.numeric(thr),
+    called = called
+  )
+}
+
+#' Compact thr / %% annotation for titles and HTML.
+#' @keywords internal
+.ic2_dbl_plot_call_label <- function(call_stats) {
+  thr <- call_stats$thr
+  pct <- call_stats$pct
+  n_call <- call_stats$n_call
+  thr_txt <- if (is.finite(thr)) {
+    paste0("thr~", format(signif(thr, 3), trim = TRUE, scientific = FALSE))
+  } else {
+    "thr=NA"
+  }
+  pct_txt <- if (is.finite(pct)) {
+    paste0(
+      "~", format(round(pct, 1), nsmall = 1, trim = TRUE),
+      "% called (", format(n_call, big.mark = ","), ")"
+    )
+  } else {
+    "called=NA"
+  }
+  paste(thr_txt, pct_txt, sep = "  |  ")
 }
 
 #' @keywords internal
@@ -209,9 +278,32 @@ doublets.plot <- function(
   out
 }
 
+#' Overlay called doublets as open circles (clear vs score colour).
+#' @keywords internal
+.ic2_dbl_plot_add_called <- function(p, df, xvar, yvar, ink = "#1F1F1F") {
+  dbl <- df[!is.na(df$doublet) & df$doublet == "doublet", , drop = FALSE]
+  if (nrow(dbl) < 1L) return(p)
+  ## Cap overlay for readability on huge objects
+  if (nrow(dbl) > 25000L) {
+    set.seed(1L)
+    dbl <- dbl[sample.int(nrow(dbl), 25000L), , drop = FALSE]
+  }
+  p +
+    ggplot2::geom_point(
+      data = dbl,
+      ggplot2::aes(.data[[xvar]], .data[[yvar]]),
+      inherit.aes = FALSE,
+      shape = 21, fill = NA, colour = ink,
+      size = 1.35, stroke = 0.45, alpha = 0.95
+    )
+}
+
 #' Build the four ggplot panels for doublets.plot
 #' @keywords internal
-.ic2_doublets_plot_panels <- function(df, bins = 60L) {
+.ic2_doublets_plot_panels <- function(df, bins = 60L, call_stats = NULL) {
+  if (is.null(call_stats)) {
+    call_stats <- .ic2_dbl_plot_call_stats(df)
+  }
   cond_levels <- .ic2_qc_dash_cond_levels(df$condition_id)
   df$condition_id <- factor(as.character(df$condition_id), levels = cond_levels)
   n_cond <- length(cond_levels)
@@ -219,9 +311,12 @@ doublets.plot <- function(
   mute <- "#6E6E6E"
   theme_qc <- .ic2_qc_dash_theme(ink, mute, n_cond = n_cond)
   score_cols <- .ic2_dbl_plot_score_cols()
+  call_col <- .ic2_dbl_plot_call_col()
   n <- nrow(df)
-  thr <- .ic2_dbl_plot_bin_threshold(n)
-  use_bin <- n >= thr
+  thr_bin <- .ic2_dbl_plot_bin_threshold(n)
+  use_bin <- n >= thr_bin
+  call_lab <- .ic2_dbl_plot_call_label(call_stats)
+  thr <- call_stats$thr
 
   lim_log <- range(df$log10_UMI[is.finite(df$log10_UMI)], na.rm = TRUE)
   if (!all(is.finite(lim_log))) lim_log <- c(2, 5)
@@ -231,7 +326,7 @@ doublets.plot <- function(
   log_breaks <- pretty(lim_log, n = 5)
   log_breaks <- log_breaks[is.finite(log_breaks)]
 
-  ## Panel 1: genes x log10(UMI) coloured by score
+  ## Panel 1: genes x log10(UMI) coloured by score (+ called outlines)
   if (isTRUE(use_bin) && requireNamespace("hexbin", quietly = TRUE)) {
     p1 <- ggplot2::ggplot(
       df,
@@ -242,10 +337,7 @@ doublets.plot <- function(
         colours = score_cols, name = "mean\nscore",
         limits = c(0, 1), na.value = "#EEEEEE"
       )
-    sub1 <- sprintf(
-      "Hex mean doublet.score  |  n=%s",
-      format(n, big.mark = ",")
-    )
+    sub1 <- paste0("Hex mean doublet.score; black rings = called  |  ", call_lab)
   } else if (isTRUE(use_bin)) {
     p1 <- ggplot2::ggplot(
       df,
@@ -256,10 +348,7 @@ doublets.plot <- function(
         colours = score_cols, name = "mean\nscore",
         limits = c(0, 1), na.value = "#EEEEEE"
       )
-    sub1 <- sprintf(
-      "Binned mean doublet.score  |  n=%s",
-      format(n, big.mark = ",")
-    )
+    sub1 <- paste0("Binned mean doublet.score; black rings = called  |  ", call_lab)
   } else {
     p1 <- ggplot2::ggplot(
       df,
@@ -270,22 +359,9 @@ doublets.plot <- function(
         colours = score_cols, name = "score",
         limits = c(0, 1), na.value = "#EEEEEE"
       )
-    dbl <- df[!is.na(df$doublet) & df$doublet == "doublet", , drop = FALSE]
-    if (nrow(dbl) > 0L && nrow(dbl) <= 25000L) {
-      p1 <- p1 +
-        ggplot2::geom_point(
-          data = dbl,
-          ggplot2::aes(.data$nGenes, .data$log10_UMI),
-          inherit.aes = FALSE,
-          shape = 21, fill = NA, colour = ink,
-          size = 1.15, stroke = 0.35, alpha = 0.9
-        )
-    }
-    sub1 <- sprintf(
-      "Colour = doublet.score; outlined = called doublets  |  n=%s",
-      format(n, big.mark = ",")
-    )
+    sub1 <- paste0("Colour = doublet.score; black rings = called  |  ", call_lab)
   }
+  p1 <- .ic2_dbl_plot_add_called(p1, df, "nGenes", "log10_UMI", ink = call_col)
   p1 <- p1 +
     ggplot2::scale_y_continuous(
       breaks = log_breaks,
@@ -300,15 +376,28 @@ doublets.plot <- function(
     theme_qc +
     ggplot2::theme(legend.position = "right")
 
-  ## Panel 2: score by condition
+  ## Panel 2: score by condition + threshold line
   p2 <- .ic2_qc_dash_box(
     df, yvar = "doublet.score", ylab = "doublet.score",
     title = "Doublet score / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   ) +
     ggplot2::coord_cartesian(ylim = c(0, 1))
+  if (is.finite(thr)) {
+    p2 <- p2 +
+      ggplot2::geom_hline(
+        yintercept = thr, colour = call_col, linetype = "dashed", linewidth = 0.55
+      ) +
+      ggplot2::annotate(
+        "text",
+        x = Inf, y = thr,
+        label = paste0(" thr=", format(signif(thr, 3), trim = TRUE)),
+        hjust = 1.05, vjust = -0.4, size = 3.1, colour = call_col
+      )
+  }
+  p2 <- p2 + ggplot2::labs(subtitle = call_lab)
 
-  ## Panel 3: UMIs x nGenes coloured by score
+  ## Panel 3: UMIs x nGenes coloured by score (+ called outlines)
   lim_g <- range(df$nGenes, na.rm = TRUE)
   lim_u <- range(df$UMIs, na.rm = TRUE)
   pad_r <- function(r, p = 0.04) {
@@ -331,7 +420,7 @@ doublets.plot <- function(
         colours = score_cols, name = "mean\nscore",
         limits = c(0, 1), na.value = "#EEEEEE"
       )
-    sub3 <- "Hex mean doublet.score"
+    sub3 <- "Hex mean doublet.score; black rings = called"
   } else if (isTRUE(use_bin)) {
     p3 <- ggplot2::ggplot(
       df,
@@ -342,7 +431,7 @@ doublets.plot <- function(
         colours = score_cols, name = "mean\nscore",
         limits = c(0, 1), na.value = "#EEEEEE"
       )
-    sub3 <- "Binned mean doublet.score"
+    sub3 <- "Binned mean doublet.score; black rings = called"
   } else {
     p3 <- ggplot2::ggplot(
       df,
@@ -353,8 +442,9 @@ doublets.plot <- function(
         colours = score_cols, name = "score",
         limits = c(0, 1), na.value = "#EEEEEE"
       )
-    sub3 <- "Colour = doublet.score"
+    sub3 <- "Colour = doublet.score; black rings = called"
   }
+  p3 <- .ic2_dbl_plot_add_called(p3, df, "nGenes", "UMIs", ink = call_col)
   p3 <- p3 +
     ggplot2::scale_y_continuous(
       breaks = umi_breaks,
@@ -369,52 +459,80 @@ doublets.plot <- function(
     theme_qc +
     ggplot2::theme(legend.position = "right")
 
-  ## Panel 4: score vs UMIs
+  ## Panel 4: score histogram + threshold
+  df$call_bin <- ifelse(
+    !is.na(df$doublet) & df$doublet == "doublet",
+    "called doublet",
+    "singlet / other"
+  )
+  df$call_bin <- factor(
+    df$call_bin,
+    levels = c("singlet / other", "called doublet")
+  )
+  fill_map <- c(
+    "singlet / other" = "#BDBDBD",
+    "called doublet" = "#B2182B"
+  )
   p4 <- ggplot2::ggplot(
     df,
-    ggplot2::aes(.data$UMIs, .data$doublet.score, colour = .data$doublet.score)
+    ggplot2::aes(x = .data$doublet.score, fill = .data$call_bin)
   ) +
-    ggplot2::geom_point(size = 0.5, alpha = 0.7, stroke = 0) +
-    ggplot2::scale_colour_gradientn(
-      colours = score_cols, name = "score",
-      limits = c(0, 1), na.value = "#EEEEEE", guide = "none"
+    ggplot2::geom_histogram(
+      bins = 40L, boundary = 0, closed = "right",
+      colour = "#FFFFFF", linewidth = 0.15, alpha = 0.95
     ) +
-    ggplot2::scale_x_continuous(
-      breaks = umi_breaks,
-      labels = .ic2_qc_umi_labels
-    ) +
-    ggplot2::coord_cartesian(ylim = c(0, 1), xlim = lim_u) +
+    ggplot2::scale_fill_manual(values = fill_map, name = NULL) +
+    ggplot2::coord_cartesian(xlim = c(0, 1)) +
     ggplot2::labs(
-      title = "Doublet score  vs  UMIs",
-      subtitle = sprintf("n=%s", format(n, big.mark = ",")),
-      x = "UMIs", y = "doublet.score"
+      title = "Doublet score distribution",
+      subtitle = call_lab,
+      x = "doublet.score", y = "cells"
     ) +
     theme_qc +
-    ggplot2::theme(legend.position = "none")
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.direction = "horizontal"
+    )
+  if (is.finite(thr)) {
+    p4 <- p4 +
+      ggplot2::geom_vline(
+        xintercept = thr, colour = call_col, linetype = "dashed", linewidth = 0.6
+      ) +
+      ggplot2::annotate(
+        "text",
+        x = thr, y = Inf,
+        label = paste0(" thr=", format(signif(thr, 3), trim = TRUE), " "),
+        hjust = -0.05, vjust = 1.4, size = 3.1, colour = call_col
+      )
+  }
 
   list(
     genes_logumi = p1,
     score_box = p2,
     umi_genes = p3,
-    score_umi = p4,
+    score_hist = p4,
     n_cond = n_cond,
     ink = ink,
-    n = n
+    n = n,
+    call_stats = call_stats,
+    call_lab = call_lab
   )
 }
 
 #' @keywords internal
 .ic2_doublets_plot_write_static <- function(
-    df, file, format, bins = 60L, width = 12, height = 10, dpi = 300
+    df, file, format, bins = 60L, width = 12, height = 10, dpi = 300,
+    call_stats = NULL
 ) {
-  panels <- .ic2_doublets_plot_panels(df, bins = bins)
+  panels <- .ic2_doublets_plot_panels(df, bins = bins, call_stats = call_stats)
   n_cond <- panels$n_cond
   ink <- panels$ink
   header <- sprintf(
-    "Doublet diagnostics    |    %s cells    |    %s sample%s",
+    "Doublet diagnostics    |    %s cells    |    %s sample%s    |    %s",
     format(panels$n, big.mark = ","),
     n_cond,
-    if (n_cond == 1L) "" else "s"
+    if (n_cond == 1L) "" else "s",
+    panels$call_lab
   )
   width <- max(as.numeric(width), 11 + 0.25 * max(0, n_cond - 4))
   height <- max(as.numeric(height), 9.5)
@@ -422,7 +540,7 @@ doublets.plot <- function(
   if (requireNamespace("ggpubr", quietly = TRUE)) {
     grob <- ggpubr::ggarrange(
       panels$genes_logumi, panels$score_box,
-      panels$umi_genes, panels$score_umi,
+      panels$umi_genes, panels$score_hist,
       ncol = 2, nrow = 2,
       align = "none"
     )
@@ -440,7 +558,7 @@ doublets.plot <- function(
     )
     grob <- gridExtra::arrangeGrob(
       panels$genes_logumi, panels$score_box,
-      panels$umi_genes, panels$score_umi,
+      panels$umi_genes, panels$score_hist,
       ncol = 2, top = main
     )
   }
@@ -460,7 +578,12 @@ doublets.plot <- function(
 
 #' Lightweight Plotly HTML for doublets.plot
 #' @keywords internal
-.ic2_doublets_plot_write_html <- function(df, file, bins = 60L) {
+.ic2_doublets_plot_write_html <- function(
+    df, file, bins = 60L, call_stats = NULL
+) {
+  if (is.null(call_stats)) {
+    call_stats <- .ic2_dbl_plot_call_stats(df)
+  }
   payload <- list(
     qc = df[, c(
       "cell_id", "condition_id", "nGenes", "UMIs",
@@ -470,7 +593,11 @@ doublets.plot <- function(
     bins = as.integer(bins),
     score_cols = list(
       list(0, "#E8E8E8"), list(0.5, "#F4A582"), list(1, "#B2182B")
-    )
+    ),
+    thr = if (is.finite(call_stats$thr)) call_stats$thr else NULL,
+    n_call = call_stats$n_call,
+    pct_call = call_stats$pct,
+    call_label = .ic2_dbl_plot_call_label(call_stats)
   )
   json <- jsonlite::toJSON(
     payload, dataframe = "rows", auto_unbox = TRUE, digits = 6, null = "null"
@@ -494,7 +621,7 @@ doublets.plot <- function(
 </style></head><body>
 <header>
   <h1>Doublet diagnostics</h1>
-  <p class="lede" id="lede">genes x log10(UMI) - score by sample - UMI x genes - score vs UMIs</p>
+  <p class="lede" id="lede">genes x log10(UMI) - score by sample - UMI x genes - score hist</p>
 </header>
 <div class="grid">
   <div class="card"><div class="plot" id="p1"></div></div>
@@ -510,43 +637,65 @@ const D=', json, ';
   const cols=["#4C78A8","#F58518","#54A24B","#E45756","#72B7B2","#B279A2","#FF9DA6","#9D755D"];
   const scoreCols=D.score_cols||[[0,"#E8E8E8"],[0.5,"#F4A582"],[1,"#B2182B"]];
   const n=qc.length;
+  const thr=(D.thr==null||D.thr===undefined)?null:+D.thr;
+  const callLab=D.call_label||"";
   document.getElementById("lede").textContent=
-    "n="+n.toLocaleString()+" cells  |  gray->red = doublet.score";
+    "n="+n.toLocaleString()+" cells  |  gray->red = doublet.score  |  black rings = called  |  "+callLab;
   const ngenes=qc.map(r=>+r.nGenes);
   const umis=qc.map(r=>+r.UMIs);
   const logu=qc.map(r=>Math.log10(Math.max(+r.UMIs,1)));
   const score=qc.map(r=>+r["doublet.score"]);
   const call=qc.map(r=>String(r.doublet||""));
-  const thr=n>=2e5?25000:n>=1e5?40000:50000;
-  const useBin=n>=thr;
+  const isDbl=call.map(c=>c==="doublet");
+  const thrBin=n>=2e5?25000:n>=1e5?40000:50000;
+  const useBin=n>=thrBin;
   const layoutBase={
     paper_bgcolor:"#fff", plot_bgcolor:"#fff",
     font:{family:"Avenir Next, Segoe UI, Helvetica Neue, Arial, sans-serif", size:12, color:"#1f1f1f"},
     margin:{l:58,r:70,t:42,b:48}
   };
   const cfg={responsive:true, displaylogo:false};
+  const thrShapeY=thr==null?[]:[{type:"line", xref:"paper", x0:0, x1:1, y0:thr, y1:thr,
+    line:{color:"#1B1B1B", width:1.4, dash:"dash"}}];
+  const thrShapeX=thr==null?[]:[{type:"line", yref:"paper", y0:0, y1:1, x0:thr, x1:thr,
+    line:{color:"#1B1B1B", width:1.4, dash:"dash"}}];
+  function calledOverlay(xs, ys){
+    const xd=[], yd=[];
+    for(let i=0;i<isDbl.length;i++){
+      if(isDbl[i]){ xd.push(xs[i]); yd.push(ys[i]); }
+    }
+    if(!xd.length || xd.length>25000) return null;
+    return {type:"scattergl", mode:"markers", name:"called doublet",
+      x:xd, y:yd, marker:{size:7, color:"rgba(0,0,0,0)", line:{width:1.1, color:"#1B1B1B"}},
+      hoverinfo:"skip"};
+  }
 
   if(useBin){
-    Plotly.newPlot("p1",[{
+    const t1=[{
       type:"histogram2d", x:ngenes, y:logu, z:score, histfunc:"avg",
       nbinsx:D.bins||60, nbinsy:D.bins||60,
       colorscale:scoreCols, zmin:0, zmax:1,
       colorbar:{title:"mean score", thickness:12, len:0.55}
-    }], Object.assign({}, layoutBase, {
-      title:{text:"Detected genes x log10(UMI)  |  mean score", font:{size:14}, x:0, xanchor:"left"},
-      xaxis:{title:"nGenes"}, yaxis:{title:"log10(UMIs)"}
+    }];
+    const o1=calledOverlay(ngenes, logu); if(o1) t1.push(o1);
+    Plotly.newPlot("p1", t1, Object.assign({}, layoutBase, {
+      title:{text:"Detected genes x log10(UMI)  |  mean score + called", font:{size:14}, x:0, xanchor:"left"},
+      xaxis:{title:"nGenes"}, yaxis:{title:"log10(UMIs)"},
+      legend:{orientation:"h", y:1.12}
     }), cfg);
-    Plotly.newPlot("p3",[{
+    const t3=[{
       type:"histogram2d", x:ngenes, y:umis, z:score, histfunc:"avg",
       nbinsx:D.bins||60, nbinsy:D.bins||60,
       colorscale:scoreCols, zmin:0, zmax:1,
       colorbar:{title:"mean score", thickness:12, len:0.55}
-    }], Object.assign({}, layoutBase, {
-      title:{text:"UMI x genes  |  mean score", font:{size:14}, x:0, xanchor:"left"},
-      xaxis:{title:"nGenes"}, yaxis:{title:"UMIs", separatethousands:true}
+    }];
+    const o3=calledOverlay(ngenes, umis); if(o3) t3.push(o3);
+    Plotly.newPlot("p3", t3, Object.assign({}, layoutBase, {
+      title:{text:"UMI x genes  |  mean score + called", font:{size:14}, x:0, xanchor:"left"},
+      xaxis:{title:"nGenes"}, yaxis:{title:"UMIs", separatethousands:true},
+      legend:{orientation:"h", y:1.12}
     }), cfg);
   } else {
-    const isDbl=call.map(c=>c==="doublet");
     const t1=[{
       type:"scattergl", mode:"markers", name:"cells",
       x:ngenes, y:logu, customdata:score,
@@ -554,26 +703,24 @@ const D=', json, ';
         colorbar:{title:"score", thickness:12, len:0.55}, line:{width:0}},
       hovertemplate:"nGenes=%{x}<br>log10(UMI)=%{y:.2f}<br>score=%{customdata:.3f}<extra></extra>"
     }];
-    const xd=ngenes.filter((_,i)=>isDbl[i]), yd=logu.filter((_,i)=>isDbl[i]);
-    if(xd.length && xd.length<=25000){
-      t1.push({type:"scattergl", mode:"markers", name:"called doublet",
-        x:xd, y:yd, marker:{size:7, color:"rgba(0,0,0,0)", line:{width:1, color:"#1f1f1f"}},
-        hoverinfo:"skip"});
-    }
+    const o1=calledOverlay(ngenes, logu); if(o1) t1.push(o1);
     Plotly.newPlot("p1", t1, Object.assign({}, layoutBase, {
       title:{text:"Detected genes x log10(UMI)  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
       xaxis:{title:"nGenes"}, yaxis:{title:"log10(UMIs)"},
       legend:{orientation:"h", y:1.12}
     }), cfg);
-    Plotly.newPlot("p3",[{
-      type:"scattergl", mode:"markers",
+    const t3=[{
+      type:"scattergl", mode:"markers", name:"cells",
       x:ngenes, y:umis, customdata:score,
       marker:{size:4, opacity:0.75, color:score, colorscale:scoreCols, cmin:0, cmax:1,
         colorbar:{title:"score", thickness:12, len:0.55}, line:{width:0}},
       hovertemplate:"nGenes=%{x}<br>UMIs=%{y}<br>score=%{customdata:.3f}<extra></extra>"
-    }], Object.assign({}, layoutBase, {
+    }];
+    const o3=calledOverlay(ngenes, umis); if(o3) t3.push(o3);
+    Plotly.newPlot("p3", t3, Object.assign({}, layoutBase, {
       title:{text:"UMI x genes  |  doublet.score", font:{size:14}, x:0, xanchor:"left"},
-      xaxis:{title:"nGenes"}, yaxis:{title:"UMIs", separatethousands:true}
+      xaxis:{title:"nGenes"}, yaxis:{title:"UMIs", separatethousands:true},
+      legend:{orientation:"h", y:1.12}
     }), cfg);
   }
 
@@ -590,21 +737,39 @@ const D=', json, ';
     };
   });
   Plotly.newPlot("p2", violins, Object.assign({}, layoutBase, {
-    title:{text:"Doublet score / cell  |  by sample", font:{size:14}, x:0, xanchor:"left"},
+    title:{text:"Doublet score / cell  |  by sample  |  "+callLab, font:{size:14}, x:0, xanchor:"left"},
     showlegend:false, violinmode:"group",
     yaxis:{title:"doublet.score", range:[0,1]},
-    xaxis:{type:"category", categoryorder:"array", categoryarray:order}
+    xaxis:{type:"category", categoryorder:"array", categoryarray:order},
+    shapes:thrShapeY
   }), cfg);
 
-  Plotly.newPlot("p4",[{
-    type:"scattergl", mode:"markers",
-    x:umis, y:score,
-    marker:{size:4, opacity:0.7, color:score, colorscale:scoreCols, cmin:0, cmax:1, line:{width:0}},
-    hovertemplate:"UMIs=%{x}<br>score=%{y:.3f}<extra></extra>"
-  }], Object.assign({}, layoutBase, {
-    title:{text:"Doublet score  vs  UMIs", font:{size:14}, x:0, xanchor:"left"},
-    xaxis:{title:"UMIs", separatethousands:true},
-    yaxis:{title:"doublet.score", range:[0,1]}
+  const scoreSing=score.filter((_,i)=>!isDbl[i]);
+  const scoreDbl=score.filter((_,i)=>isDbl[i]);
+  const histTraces=[];
+  if(scoreSing.length){
+    histTraces.push({
+      type:"histogram", name:"singlet / other", x:scoreSing,
+      xbins:{start:0, end:1.0000001, size:0.025},
+      marker:{color:"#BDBDBD", line:{color:"#fff", width:0.5}},
+      opacity:0.95
+    });
+  }
+  if(scoreDbl.length){
+    histTraces.push({
+      type:"histogram", name:"called doublet", x:scoreDbl,
+      xbins:{start:0, end:1.0000001, size:0.025},
+      marker:{color:"#B2182B", line:{color:"#fff", width:0.5}},
+      opacity:0.95
+    });
+  }
+  Plotly.newPlot("p4", histTraces, Object.assign({}, layoutBase, {
+    title:{text:"Doublet score distribution  |  "+callLab, font:{size:14}, x:0, xanchor:"left"},
+    barmode:"overlay",
+    xaxis:{title:"doublet.score", range:[0,1]},
+    yaxis:{title:"cells"},
+    legend:{orientation:"h", y:1.12},
+    shapes:thrShapeX
   }), cfg);
 })();
 </script></body></html>'

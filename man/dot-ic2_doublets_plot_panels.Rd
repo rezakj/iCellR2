@@ -4,7 +4,7 @@
 \alias{.ic2_doublets_plot_panels}
 \title{Build the four ggplot panels for doublets.plot}
 \usage{
-.ic2_doublets_plot_panels(df, bins = 60L)
+.ic2_doublets_plot_panels(df, bins = 60L, call_stats = NULL)
 }
 \description{
 Build the four ggplot panels for doublets.plot
