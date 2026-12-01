@@ -11,6 +11,7 @@ qc.dashboard(
   min.genes = 200,
   min.umis = 500,
   max.mito = 0.1,
+  max.doublet.score = 1,
   group.by = "condition_id",
   max.cells = 500000L,
   width = 12,
@@ -33,6 +34,10 @@ HTML is always recommended; PDF/PNG/SVG are static multi-panel snapshots.}
 \item{min.genes, min.umis, max.mito}{Default filter cutoffs shown in the
 dashboard (and drawn on static exports). Defaults match common
 \code{\link{cell.filter}} usage.}
+
+\item{max.doublet.score}{Optional preview cutoff when
+\code{doublet.score} is present (from \code{\link{run.doublets}}).
+Default \code{1} (no doublet cut).}
 
 \item{group.by}{Metadata column for condition panels / keep table.
 Default \code{"condition_id"}.}

@@ -1,3 +1,14 @@
+# iCellR2 2.0.19
+
+* Add `run.doublets` / `i.doublets`: scalable artificial-pair doublet
+  finder (count-space pair sums, normalize, HVG, PCA on real cells,
+  project artificials, kNN artificial-neighbor fraction). Calls the top
+  `expected.doublet.rate` as doublets. Writes `doublet.score` and
+  `doublet` into `cell_data` (and `metadata/qc/doublets.tsv`) for
+  `stats.plot` / `qc.dashboard` and `cluster.plot(col.by =
+  "doublet.score")`. Optional `pairing = "abundance"` (UMI-weighted
+  parents). CLI: `iCellR2 run.doublets`. Intended after `qc.stats`.
+
 # iCellR2 2.0.18
 
 * `gene.plot` matches `cluster.plot`: choose embeddings with `plot.type`

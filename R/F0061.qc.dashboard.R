@@ -14,6 +14,9 @@
 #' @param min.genes,min.umis,max.mito Default filter cutoffs shown in the
 #'   dashboard (and drawn on static exports). Defaults match common
 #'   \code{\link{cell.filter}} usage.
+#' @param max.doublet.score Optional preview cutoff when
+#'   \code{doublet.score} is present (from \code{\link{run.doublets}}).
+#'   Default \code{1} (no doublet cut).
 #' @param group.by Metadata column for condition panels / keep table.
 #'   Default \code{"condition_id"}.
 #' @param max.cells Max cells embedded in HTML / drawn on static plots.
@@ -39,6 +42,7 @@ qc.dashboard <- function(
     min.genes = 200,
     min.umis = 500,
     max.mito = 0.1,
+    max.doublet.score = 1,
     group.by = "condition_id",
     max.cells = 500000L,
     width = 12,
@@ -88,6 +92,13 @@ qc.dashboard <- function(
   if ("cluster_id" %in% colnames(meta)) {
     df$cluster_id <- meta$cluster_id
   }
+  has_doublets <- "doublet.score" %in% colnames(meta)
+  if (isTRUE(has_doublets)) {
+    df$doublet.score <- as.numeric(meta$doublet.score)
+    if ("doublet" %in% colnames(meta)) {
+      df$doublet <- as.character(meta$doublet)
+    }
+  }
 
   n_all <- nrow(df)
   max.cells <- as.integer(max.cells)
@@ -102,7 +113,9 @@ qc.dashboard <- function(
   filters <- list(
     min_genes = as.numeric(min.genes),
     min_umis = as.numeric(min.umis),
-    max_mito = as.numeric(max.mito)
+    max_mito = as.numeric(max.mito),
+    max_doublet_score = as.numeric(max.doublet.score),
+    has_doublets = isTRUE(has_doublets)
   )
 
   out_stem <- .ic2_qc_dash_stem(out.name)
@@ -155,9 +168,15 @@ qc.dashboard <- function(
 
 #' @keywords internal
 .ic2_qc_dash_pass <- function(df, filters) {
-  df$nGenes >= filters$min_genes &
+  ok <- df$nGenes >= filters$min_genes &
     df$UMIs >= filters$min_umis &
     df$mito.percent <= filters$max_mito
+  if (isTRUE(filters$has_doublets) &&
+      "doublet.score" %in% colnames(df) &&
+      is.finite(filters$max_doublet_score)) {
+    ok <- ok & df$doublet.score <= filters$max_doublet_score
+  }
+  ok
 }
 
 #' @keywords internal
@@ -218,6 +237,15 @@ qc.dashboard <- function(
     title = "Mito % / cell",
     cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
   )
+  has_dbl <- isTRUE(filters$has_doublets) && "doublet.score" %in% colnames(df)
+  box_d <- NULL
+  if (has_dbl) {
+    box_d <- .ic2_qc_dash_box(
+      df, yvar = "doublet.score", ylab = "doublet.score",
+      title = "Doublet score / cell",
+      cut = NULL, theme_qc = theme_qc, ink = ink, n_cond = n_cond
+    )
+  }
 
   header <- sprintf(
     "QC metrics    |    %s cells    |    %s sample%s",
@@ -230,14 +258,23 @@ qc.dashboard <- function(
   height <- max(as.numeric(height), 8.5)
 
   if (requireNamespace("ggpubr", quietly = TRUE)) {
-    # 2 x 2: scatter spans conceptually top-left; three boxes fill rest  - 
-    # layout: scatter | genes ; UMIs | mito
-    grob <- ggpubr::ggarrange(
-      p_scatter, box_n,
-      box_u, box_m,
-      ncol = 2, nrow = 2,
-      align = "hv"
-    )
+    # 2 x 2: scatter | genes ; UMIs | mito  (or 2 x 3 with doublet score)
+    if (!is.null(box_d)) {
+      grob <- ggpubr::ggarrange(
+        p_scatter, box_n, box_u,
+        box_m, box_d, ggplot2::ggplot() + ggplot2::theme_void(),
+        ncol = 3, nrow = 2,
+        align = "hv"
+      )
+      width <- max(width, 14)
+    } else {
+      grob <- ggpubr::ggarrange(
+        p_scatter, box_n,
+        box_u, box_m,
+        ncol = 2, nrow = 2,
+        align = "hv"
+      )
+    }
     grob <- ggpubr::annotate_figure(
       grob,
       top = ggpubr::text_grob(header, face = "bold", size = 11, color = ink, hjust = 0, x = 0.01)
@@ -403,16 +440,24 @@ qc.dashboard <- function(
     max_mito = list(min = 0, max = 0.25, step = 0.005)
   )
 
+  qc_cols <- c("cell_id", "condition_id", "nGenes", "UMIs", "mito.percent")
+  if (isTRUE(filters$has_doublets) && "doublet.score" %in% colnames(df)) {
+    qc_cols <- c(qc_cols, "doublet.score")
+    if ("doublet" %in% colnames(df)) qc_cols <- c(qc_cols, "doublet")
+    rng$max_doublet_score <- list(min = 0, max = 1, step = 0.01)
+  }
   payload <- list(
-    qc = df[, c("cell_id", "condition_id", "nGenes", "UMIs", "mito.percent")],
+    qc = df[, qc_cols, drop = FALSE],
     condition_order = as.list(.ic2_qc_dash_cond_levels(df$condition_id)),
     qc_filters = list(
       defaults = list(
         min_genes = filters$min_genes,
         min_umis = filters$min_umis,
-        max_mito = filters$max_mito
+        max_mito = filters$max_mito,
+        max_doublet_score = filters$max_doublet_score %||% 1
       ),
       ranges = rng,
+      has_doublets = isTRUE(filters$has_doublets),
       note = "Interactive QC filter explorer"
     )
   )
@@ -501,10 +546,11 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
   <div class="controls">
     <div><span class="keep" id="keep-pill"> - </span>
       <button class="dl" id="reset" type="button" style="margin-left:8px">Reset defaults</button></div>
-    <div class="sliders">
+    <div class="sliders" id="slider-row">
       <div><label>min.genes <b id="v-g">200</b></label><input id="min-genes" type="range"/></div>
       <div><label>min.umis <b id="v-u">500</b></label><input id="min-umis" type="range"/></div>
       <div><label>max.mito <b id="v-m">0.10</b></label><input id="max-mito" type="range"/></div>
+      <div id="dbl-slider" style="display:none"><label>max.doublet.score <b id="v-d">1.00</b></label><input id="max-doublet" type="range"/></div>
     </div>
     <div class="cmd" id="cmd"></div>
   </div>
@@ -556,6 +602,15 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
         </div>
       </div>
       <div class="plot box" id="box-m"></div>
+    </div>
+    <div class="card" id="box-d-card" style="display:none">
+      <div class="card-head"><span class="title">Doublet score</span>
+        <div class="dl-group">
+          <button class="dl" type="button" data-dl="box-d" data-fmt="png">PNG</button>
+          <button class="dl" type="button" data-dl="box-d" data-fmt="svg">SVG</button>
+        </div>
+      </div>
+      <div class="plot box" id="box-d"></div>
     </div>
   </div>
 
@@ -633,8 +688,24 @@ window.SODA_DASH = ',
   const sG=setup("min-genes","min_genes",F.defaults.min_genes);
   const sU=setup("min-umis","min_umis",F.defaults.min_umis);
   const sM=setup("max-mito","max_mito",F.defaults.max_mito);
-  function filt(){return{min_genes:+sG.value,min_umis:+sU.value,max_mito:+sM.value};}
-  function ok(r,f){return r.nGenes>=f.min_genes&&r.UMIs>=f.min_umis&&r["mito.percent"]<=f.max_mito;}
+  const hasDbl=!!F.has_doublets && qc.length && Object.prototype.hasOwnProperty.call(qc[0],"doublet.score");
+  let sD=null;
+  if(hasDbl && F.ranges.max_doublet_score){
+    document.getElementById("dbl-slider").style.display="";
+    document.getElementById("box-d-card").style.display="";
+    document.getElementById("slider-row").style.gridTemplateColumns="repeat(4,minmax(0,1fr))";
+    sD=setup("max-doublet","max_doublet_score",F.defaults.max_doublet_score);
+  }
+  function filt(){
+    const o={min_genes:+sG.value,min_umis:+sU.value,max_mito:+sM.value};
+    if(sD) o.max_doublet_score=+sD.value;
+    return o;
+  }
+  function ok(r,f){
+    let pass=r.nGenes>=f.min_genes&&r.UMIs>=f.min_umis&&r["mito.percent"]<=f.max_mito;
+    if(sD && r["doublet.score"]!=null) pass=pass&&r["doublet.score"]<=f.max_doublet_score;
+    return pass;
+  }
   function ax(){const t=theme(); return {tickfont:{color:t.mute,size:10},showgrid:true,gridcolor:t.grid,zeroline:false,linecolor:t.ink,ticks:"outside"};}
   function axOpen(){const t=theme(); return {tickfont:{color:t.mute,size:10},showgrid:false,zeroline:false,linecolor:t.ink,ticks:"outside", mirror:false};}
   function hexAlpha(hex,a){
@@ -684,9 +755,11 @@ window.SODA_DASH = ',
   function drawBoxes(f){
     const t=theme();
     const xAngle=nCond>8?60:nCond>5?35:0;
-    [["box-g","nGenes","Genes / cell",f.min_genes],
+    const boxes=[["box-g","nGenes","Genes / cell",f.min_genes],
      ["box-u","UMIs","UMIs / cell",f.min_umis],
-     ["box-m","mito.percent","Mito % / cell",f.max_mito]].forEach(([el,metric,title,cut])=>{
+     ["box-m","mito.percent","Mito % / cell",f.max_mito]];
+    if(sD) boxes.push(["box-d","doublet.score","Doublet score / cell",f.max_doublet_score]);
+    boxes.forEach(([el,metric,title,cut])=>{
       Plotly.react(el, boxTraces(metric), Object.assign({}, baseLayout(), {
         title:{text:title+(single?"  |  single sample":"  |  by sample"), font:{size:14}, x:0, xanchor:"left"},
         showlegend:false,
@@ -708,7 +781,12 @@ window.SODA_DASH = ',
     document.getElementById("v-g").textContent=Math.round(f.min_genes);
     document.getElementById("v-u").textContent=Math.round(f.min_umis);
     document.getElementById("v-m").textContent=f.max_mito.toFixed(3);
-    document.getElementById("cmd").textContent="cell.filter(obj, min.genes="+Math.round(f.min_genes)+", min.umis="+Math.round(f.min_umis)+", max.mito="+(+f.max_mito.toFixed(3))+")";
+    let cmd="cell.filter(obj, min.genes="+Math.round(f.min_genes)+", min.umis="+Math.round(f.min_umis)+", max.mito="+(+f.max_mito.toFixed(3))+")";
+    if(sD){
+      document.getElementById("v-d").textContent=f.max_doublet_score.toFixed(2);
+      cmd+=";  # drop doublets: filter.by.cell.id = rownames(obj@cell_data)[obj@cell_data$doublet==\\"doublet\\"]";
+    }
+    document.getElementById("cmd").textContent=cmd;
     const keep=[], fail=[]; qc.forEach(r=>(ok(r,f)?keep:fail).push(r));
     document.getElementById("keep-pill").innerHTML="Preview pass <b>"+keep.length.toLocaleString()+"</b> / "+qc.length.toLocaleString()+" ("+((100*keep.length)/qc.length).toFixed(1)+"%)";
     const tb=document.querySelector("#tbl tbody"); tb.innerHTML="";
@@ -771,7 +849,12 @@ window.SODA_DASH = ',
   });
 
   ["min-genes","min-umis","max-mito"].forEach(id=>document.getElementById(id).addEventListener("input", update));
-  document.getElementById("reset").onclick=()=>{sG.value=F.defaults.min_genes; sU.value=F.defaults.min_umis; sM.value=F.defaults.max_mito; update();};
+  if(sD) document.getElementById("max-doublet").addEventListener("input", update);
+  document.getElementById("reset").onclick=()=>{
+    sG.value=F.defaults.min_genes; sU.value=F.defaults.min_umis; sM.value=F.defaults.max_mito;
+    if(sD) sD.value=F.defaults.max_doublet_score;
+    update();
+  };
   update();
 })();
 </script>

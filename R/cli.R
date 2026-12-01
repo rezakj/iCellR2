@@ -70,6 +70,7 @@
     "\n",
     "  QC / normalize / features\n",
     "         qc.stats          QC metrics into SODA cell metadata\n",
+    "         run.doublets      artificial-pair doublet scores / calls\n",
     "         stats.plot        QC stats plots (png/html)\n",
     "         cell.filter       filter cells by mito / genes / UMIs\n",
     "         down.sample       downsample cells by group\n",
@@ -149,6 +150,8 @@
     "data.aggregation" = .ic2_cli_cmd_data_aggregation,
     "make.obj" = .ic2_cli_cmd_make_obj,
     "qc.stats" = .ic2_cli_cmd_qc_stats,
+    "run.doublets" = .ic2_cli_cmd_run_doublets,
+    "i.doublets" = .ic2_cli_cmd_run_doublets,
     "stats.plot" = .ic2_cli_cmd_stats_plot,
     "cell.filter" = .ic2_cli_cmd_cell_filter,
     "down.sample" = .ic2_cli_cmd_down_sample,
@@ -586,6 +589,50 @@
       verbose = .ic2_cli_as_logical(opts$verbose, TRUE)
     )
   }, "qc.stats")
+}
+
+.ic2_cli_cmd_run_doublets <- function(args) {
+  opts <- .ic2_cli_parse(args, defaults = list(
+    modality = "rna", assay.name = "counts",
+    expected.doublet.rate = "0.05", sim.doublet.ratio = "1",
+    n.neighbors = "30", npcs = "30", n.features = "2000",
+    method = "auto", pairing = "random", scale.factor = "10000",
+    seed = "1", chunk.size = "200000", knn.chunk = "50000",
+    update.object = TRUE, verbose = TRUE
+  ))
+  if (isTRUE(opts[["__help__"]])) {
+    return(.ic2_cli_help(
+      "Usage:   iCellR2 run.doublets [options]\n\n",
+      "Options: -soda PATH -modality NAME -assay.name counts\n",
+      "         -expected.doublet.rate N -sim.doublet.ratio N\n",
+      "         -n.neighbors N -npcs N -n.features N\n",
+      "         -method auto|gene.model|base.mean.rank|features\n",
+      "         -pairing random|abundance -scale.factor N -seed N\n",
+      "         -chunk.size N -knn.chunk N -verbose BOOL\n",
+      "Notes:   Run after qc.stats. Writes cell_data$doublet.score\n",
+      "         and cell_data$doublet (singlet/doublet).\n"
+    ))
+  }
+  .ic2_cli_mutate_soda(opts, function(obj) {
+    run.doublets(
+      obj,
+      modality = .ic2_cli_flag1(opts, "modality", "rna"),
+      assay.name = .ic2_cli_flag1(opts, "assay.name", "counts"),
+      expected.doublet.rate = .ic2_cli_as_num(opts$expected.doublet.rate, 0.05),
+      sim.doublet.ratio = .ic2_cli_as_num(opts$sim.doublet.ratio, 1),
+      n.neighbors = .ic2_cli_as_int(opts$n.neighbors, 30L),
+      npcs = .ic2_cli_as_int(opts$npcs, 30L),
+      n.features = .ic2_cli_as_int(opts$n.features, 2000L),
+      method = .ic2_cli_flag1(opts, "method", "auto"),
+      pairing = .ic2_cli_flag1(opts, "pairing", "random"),
+      scale.factor = .ic2_cli_as_num(opts$scale.factor, 1e4),
+      seed = .ic2_cli_as_int(opts$seed, 1L),
+      chunk.size = .ic2_cli_as_int(opts$chunk.size, 200000L),
+      knn.chunk = .ic2_cli_as_int(opts$knn.chunk, 50000L),
+      update.object = .ic2_cli_as_logical(opts$update.object, TRUE),
+      verbose = .ic2_cli_as_logical(opts$verbose, TRUE)
+    )
+  }, "run.doublets")
 }
 
 .ic2_cli_cmd_stats_plot <- function(args) {
