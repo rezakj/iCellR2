@@ -70,8 +70,10 @@
     "\n",
     "  QC / normalize / features\n",
     "         qc.stats          QC metrics into SODA cell metadata\n",
+    "         run.doublets      artificial-pair doublet scores / calls\n",
     "         stats.plot        QC stats plots (png/html)\n",
-    "         cell.filter       filter cells by mito / genes / UMIs\n",
+    "         doublets.plot     doublet score panels (png/html)\n",
+    "         cell.filter       filter cells by mito / genes / UMIs / doublets\n",
     "         down.sample       downsample cells by group\n",
     "         hto.anno          demultiplex hashtag oligos (HTO)\n",
     "         norm.data         normalize assay\n",
@@ -149,7 +151,10 @@
     "data.aggregation" = .ic2_cli_cmd_data_aggregation,
     "make.obj" = .ic2_cli_cmd_make_obj,
     "qc.stats" = .ic2_cli_cmd_qc_stats,
+    "run.doublets" = .ic2_cli_cmd_run_doublets,
+    "i.doublets" = .ic2_cli_cmd_run_doublets,
     "stats.plot" = .ic2_cli_cmd_stats_plot,
+    "doublets.plot" = .ic2_cli_cmd_doublets_plot,
     "cell.filter" = .ic2_cli_cmd_cell_filter,
     "down.sample" = .ic2_cli_cmd_down_sample,
     "hto.anno" = .ic2_cli_cmd_hto_anno,
@@ -588,6 +593,66 @@
   }, "qc.stats")
 }
 
+.ic2_cli_cmd_run_doublets <- function(args) {
+  opts <- .ic2_cli_parse(args, defaults = list(
+    modality = "rna", assay.name = "counts",
+    expected.doublet.rate = "0.05", sim.doublet.ratio = "1",
+    n.neighbors = "30", npcs = "30", n.features = "2000",
+    method = "auto", pairing = "random", scale.factor = "10000",
+    sketch = FALSE, sketch.cells = "50000",
+    seed = "1", chunk.size = "200000", knn.chunk = "50000",
+    update.object = TRUE, verbose = TRUE
+  ))
+  if (isTRUE(opts[["__help__"]])) {
+    return(.ic2_cli_help(
+      "Usage:   iCellR2 run.doublets [options]\n\n",
+      "Options: -soda PATH -modality NAME -assay.name counts\n",
+      "         -expected.doublet.rate N -sim.doublet.ratio N\n",
+      "         -n.neighbors N -npcs N -n.features N\n",
+      "         -method auto|gene.model|base.mean.rank|features\n",
+      "         -pairing random|abundance -scale.factor N -seed N\n",
+      "         -sketch BOOL -sketch.cells N|null\n",
+      "         -chunk.size N -knn.chunk N -verbose BOOL\n",
+      "Notes:   Run after qc.stats. Writes cell_data$doublet.score\n",
+      "         and cell_data$doublet (singlet/doublet).\n",
+      "         Default -sketch FALSE (all-cell HVG ranking).\n",
+      "         Optional -sketch TRUE uses -sketch.cells for HVG only;\n",
+      "         PCA/scores always use all cells.\n"
+    ))
+  }
+  sketch_cells_raw <- .ic2_cli_flag1(opts, "sketch.cells", "50000")
+  sketch_cells_arg <- if (
+    is.null(sketch_cells_raw) ||
+      tolower(as.character(sketch_cells_raw)[1L]) %in% c("null", "none", "inf", "all")
+  ) {
+    NULL
+  } else {
+    .ic2_cli_as_num(sketch_cells_raw, 50000)
+  }
+  .ic2_cli_mutate_soda(opts, function(obj) {
+    run.doublets(
+      obj,
+      modality = .ic2_cli_flag1(opts, "modality", "rna"),
+      assay.name = .ic2_cli_flag1(opts, "assay.name", "counts"),
+      expected.doublet.rate = .ic2_cli_as_num(opts$expected.doublet.rate, 0.05),
+      sim.doublet.ratio = .ic2_cli_as_num(opts$sim.doublet.ratio, 1),
+      n.neighbors = .ic2_cli_as_int(opts$n.neighbors, 30L),
+      npcs = .ic2_cli_as_int(opts$npcs, 30L),
+      n.features = .ic2_cli_as_int(opts$n.features, 2000L),
+      method = .ic2_cli_flag1(opts, "method", "auto"),
+      pairing = .ic2_cli_flag1(opts, "pairing", "random"),
+      scale.factor = .ic2_cli_as_num(opts$scale.factor, 1e4),
+      sketch = .ic2_cli_as_logical(opts$sketch, FALSE),
+      sketch.cells = sketch_cells_arg,
+      seed = .ic2_cli_as_int(opts$seed, 1L),
+      chunk.size = .ic2_cli_as_int(opts$chunk.size, 200000L),
+      knn.chunk = .ic2_cli_as_int(opts$knn.chunk, 50000L),
+      update.object = .ic2_cli_as_logical(opts$update.object, TRUE),
+      verbose = .ic2_cli_as_logical(opts$verbose, TRUE)
+    )
+  }, "run.doublets")
+}
+
 .ic2_cli_cmd_stats_plot <- function(args) {
   opts <- .ic2_cli_parse(args, defaults = list(
     out.name = "stats_plot", format = "png", min.genes = "200", min.umis = "500",
@@ -620,10 +685,38 @@
   invisible(NULL)
 }
 
+.ic2_cli_cmd_doublets_plot <- function(args) {
+  opts <- .ic2_cli_parse(args, defaults = list(
+    out.name = "doublets_plot", format = "png", group.by = "condition_id",
+    width = "12", height = "10", dpi = "300", verbose = TRUE
+  ))
+  if (isTRUE(opts[["__help__"]])) {
+    return(.ic2_cli_help(
+      "Usage:   iCellR2 doublets.plot [options]\n\n",
+      "Options: -soda PATH -out.name PREFIX -format png|html|png,html\n",
+      "         -group.by COL -width N -height N -dpi N -verbose BOOL\n"
+    ))
+  }
+  obj <- .ic2_cli_open(opts)
+  doublets.plot(
+    obj,
+    out.name = .ic2_cli_flag1(opts, "out.name", "doublets_plot"),
+    format = .ic2_cli_as_format(opts$format, "png"),
+    group.by = .ic2_cli_flag1(opts, "group.by", "condition_id"),
+    width = .ic2_cli_as_num(opts$width, 12),
+    height = .ic2_cli_as_num(opts$height, 10),
+    dpi = .ic2_cli_as_int(opts$dpi, 300L),
+    verbose = .ic2_cli_as_logical(opts$verbose, TRUE)
+  )
+  cat("[iCellR2] doublets.plot OK\n")
+  invisible(NULL)
+}
+
 .ic2_cli_cmd_cell_filter <- function(args) {
   opts <- .ic2_cli_parse(args, defaults = list(
     modality = "rna", min.mito = "0", max.mito = "1", min.genes = "0",
     max.genes = "Inf", min.umis = "0", max.umis = "Inf",
+    remove.called.doublets = FALSE,
     update.assay = FALSE, set.active = TRUE, overwrite = TRUE, verbose = TRUE
   ))
   if (isTRUE(opts[["__help__"]])) {
@@ -631,9 +724,15 @@
       "Usage:   iCellR2 cell.filter [options]\n\n",
       "Options: -soda PATH -modality NAME -assay.name NAME\n",
       "         -min.mito N -max.mito N -min.genes N -max.genes N\n",
-      "         -min.umis N -max.umis N -update.assay BOOL -verbose BOOL\n"
+      "         -min.umis N -max.umis N\n",
+      "         -max.doublet.score N -remove.called.doublets BOOL\n",
+      "         -update.assay BOOL -verbose BOOL\n",
+      "Notes:   Doublet gates require run.doublets first; omit them to\n",
+      "         keep the classic mito / genes / UMI filter only.\n"
     ))
   }
+  max_dbl <- .ic2_cli_flag1(opts, "max.doublet.score", NULL)
+  if (!is.null(max_dbl) && identical(tolower(max_dbl), "null")) max_dbl <- NULL
   .ic2_cli_mutate_soda(opts, function(obj) {
     cell.filter(
       obj,
@@ -651,6 +750,8 @@
         mu <- .ic2_cli_flag1(opts, "max.umis", "Inf")
         if (identical(mu, "Inf")) Inf else as.numeric(mu)
       },
+      max.doublet.score = if (is.null(max_dbl)) NULL else as.numeric(max_dbl),
+      remove.called.doublets = .ic2_cli_as_logical(opts$remove.called.doublets, FALSE),
       update.assay = .ic2_cli_as_logical(opts$update.assay, FALSE),
       set.active = .ic2_cli_as_logical(opts$set.active, TRUE),
       overwrite = .ic2_cli_as_logical(opts$overwrite, TRUE),
@@ -992,23 +1093,25 @@
 
 .ic2_cli_cmd_iclust <- function(args) {
   opts <- .ic2_cli_parse(args, defaults = list(
-    data.type = "pca", use = "auto", dims = "1:10", sensitivity = "30", use.sketch = FALSE, verbose = TRUE
+    use = "auto", dims = "1:10", sensitivity = "30", use.sketch = FALSE, verbose = TRUE
   ))
   if (isTRUE(opts[["__help__"]])) {
     return(.ic2_cli_help(
       "Usage:   iCellR2 iclust [options]\n\n",
-      "Options: -soda PATH -data.type pca|umap|tsne|knetl|aligned_*\n",
+      "Options: -soda PATH\n",
       "         -use auto|pca|aligned_pca|umap|aligned_umap|\n",
       "             tsne|aligned_tsne|knetl|aligned_knetl\n",
       "         -dims SPEC -sensitivity N -use.sketch BOOL -verbose BOOL\n",
-      "Notes:   use=auto prefers aligned_<family> when present.\n"
+      "Notes:   use=auto prefers aligned_pca when present.\n",
+      "         -data.type is a classic alias for -use; -reduction is deprecated.\n"
     ))
   }
   .ic2_cli_mutate_soda(opts, function(obj) {
     iclust(
       obj,
-      data.type = .ic2_cli_flag1(opts, "data.type", "pca"),
       use = .ic2_cli_flag1(opts, "use", "auto"),
+      data.type = .ic2_cli_flag1(opts, "data.type", NULL),
+      reduction = .ic2_cli_flag1(opts, "reduction", NULL),
       dims = .ic2_cli_as_dims(opts$dims, 1:10),
       sensitivity = .ic2_cli_as_num(opts$sensitivity, 30),
       use.sketch = .ic2_cli_as_logical(opts$use.sketch, FALSE),
@@ -2037,7 +2140,9 @@
       "                    tsne|aligned_tsne|knetl|aligned_knetl|\n",
       "                    cgumap|aligned_cgumap|violin|boxplot|barplot\n",
       "         -out FILE.png -interactive BOOL -out.name PREFIX\n",
-      "Notes:   -reduction is deprecated; pass the embedding as -plot.type.\n"
+      "Notes:   -gene may include meta:COL (cell_data), e.g. meta:nGenes.\n",
+      "         Plain names matching cell_data are treated as metadata.\n",
+      "         -reduction is deprecated; pass the embedding as -plot.type.\n"
     ))
   }
   genes <- .ic2_cli_genes(opts)

@@ -55,7 +55,9 @@ Invisibly, a named character vector of files written.
 Writes an interactive HTML QC explorer (Plotly + embedded JS) so viewers
 can try \code{min.genes} / \code{min.umis} / \code{max.mito} cuts before
 calling \code{\link{cell.filter}}. Optionally also writes static
-publication exports.
+publication exports: classic 2x2 QC (UMI x genes, genes/cell, UMIs/cell,
+mito\%/cell). Doublet diagnostics are not part of this entrypoint; filter
+doublets with \code{\link{cell.filter}} after \code{\link{run.doublets}}.
 }
 \examples{
 \dontrun{

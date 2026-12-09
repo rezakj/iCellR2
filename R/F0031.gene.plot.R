@@ -16,8 +16,19 @@
 #' Genes are streamed from the on-disk assay for the plotted cell sample
 #' only (\code{max.cells}); the full matrix is never densified.
 #'
+#' Metadata columns in \code{cell_data} can be plotted the same way:
+#' \code{gene = "meta:nGenes"}, \code{"meta:UMIs"},
+#' \code{"meta:mito.percent"}, \code{"meta:doublet.score"}, or any other
+#' column. A plain name that exactly matches a \code{cell_data} column is
+#' treated as metadata first; otherwise it is looked up as a gene.
+#' Prefix \code{meta:} to force metadata. Numeric columns use a continuous
+#' colour / value scale; character / factor columns use discrete colours
+#' (embedding scatter only).
+#'
 #' @param x An \code{iCellR2} object.
-#' @param gene Gene id(s). Multiple genes  ->  faceted scatter / faceted violin.
+#' @param gene Gene id(s) and/or metadata column(s). Use \code{"meta:COL"}
+#'   to force a \code{cell_data} column. Multiple values  ->  faceted
+#'   scatter / faceted violin.
 #' @param modality Modality. Default \code{"rna"}.
 #' @param data.type Which matrix to plot. Default \code{"main.data"}
 #'   (normalized). Choose from \code{"raw.data"}, \code{"main.data"},
@@ -85,6 +96,9 @@
 #' gene.plot(obj, gene = "CD3D", plot.type = "violin")
 #' gene.plot(obj, gene = "CD3D", plot.type = "boxplot")
 #' gene.plot(obj, gene = "CD3D", plot.type = "barplot")
+#' gene.plot(obj, gene = "meta:nGenes")
+#' gene.plot(obj, gene = "meta:doublet.score", plot.type = "umap")
+#' gene.plot(obj, gene = "mito.percent", plot.type = "violin")  # auto meta
 #' }
 #'
 #' @importFrom rlang .data
@@ -211,7 +225,7 @@ gene.plot <- function(
   plot.type <- if (is_scatter) emb_name else plot_kind
 
   if (is.null(gene) || !length(gene) || !any(nzchar(as.character(gene)))) {
-    stop("Provide at least one gene id in 'gene'.")
+    stop("Provide at least one gene id or metadata column in 'gene'.")
   }
   gene <- unique(as.character(gene))
   gene <- gene[nzchar(gene)]
@@ -230,17 +244,44 @@ gene.plot <- function(
 
   rep <- .ic2_new_reporter("gene.plot", verbose, soda_root = x@storage$root_dir)
 
-  ## Assay (data.type / assay.name)
-  assay.name <- .ic2_resolve_plot_assay(
-    x, modality, assay.name = assay.name, data.type = data.type, prefer.data = TRUE
-  )
-  if (identical(transform, "auto")) {
-    transform <- if (identical(assay.name, "scale.data")) "none" else "log2p1"
-  }
-
   .ic2_step(rep, paste0("[1/3] Preparing cells + ", plot.type))
 
   meta <- x@cell_data
+  if (is.null(meta) || !is.data.frame(meta) || nrow(meta) < 1L) {
+    stop("'x@cell_data' is empty.")
+  }
+  ## Resolve gene ids vs cell_data metadata before assay fetch
+  spec <- .ic2_gene_plot_resolve_ids(gene, meta)
+  any_meta <- any(spec$source == "meta")
+  any_assay <- any(spec$source == "assay")
+  any_discrete <- any(spec$discrete)
+  any_continuous <- any(!spec$discrete)
+  if (any_discrete && any_continuous) {
+    stop(
+      "Cannot mix discrete metadata columns with continuous genes/metrics ",
+      "in one gene.plot() call; plot them separately."
+    )
+  }
+  if (any_discrete && !identical(plot_kind, "scatter")) {
+    stop(
+      "Discrete metadata (character/factor) requires an embedding plot.type ",
+      "(e.g. \"umap\"); violin / boxplot / barplot need numeric values."
+    )
+  }
+
+  ## Assay only when at least one real gene is requested
+  if (any_assay) {
+    assay.name <- .ic2_resolve_plot_assay(
+      x, modality, assay.name = assay.name, data.type = data.type, prefer.data = TRUE
+    )
+    if (identical(transform, "auto")) {
+      transform <- if (identical(assay.name, "scale.data")) "none" else "log2p1"
+    }
+  } else {
+    assay.name <- "cell_data"
+    if (identical(transform, "auto")) transform <- "none"
+  }
+
   cell_ids <- rownames(meta)
   if (length(cell_ids) < 2L) stop("cell_data has fewer than 2 cells.")
 
@@ -260,7 +301,7 @@ gene.plot <- function(
     cell_ids <- common
   }
 
-  ## Downsample before gene fetch
+  ## Downsample before gene / metadata fetch
   keep <- seq_along(cell_ids)
   n_all <- length(cell_ids)
   if (!is.null(max.cells) && is.finite(max.cells) && n_all > as.integer(max.cells)) {
@@ -275,35 +316,78 @@ gene.plot <- function(
   meta <- meta[cell_ids, , drop = FALSE]
   if (!is.null(emb)) emb <- emb[cell_ids, , drop = FALSE]
 
+  panels <- as.character(spec$panel)
+  n_panel <- length(panels)
+
   .ic2_step(rep, paste0(
-    "[2/3] Fetching ", length(gene), " gene(s) from assay '", assay.name, "'",
+    "[2/3] Fetching ", n_panel, " feature(s)",
+    if (any_assay) paste0(" from assay '", assay.name, "'") else " from cell_data",
+    if (any_meta && any_assay) " + cell_data" else "",
     " (transform=", transform, ")"
   ))
-  handles <- .ic2_get_assay_handles(x, modality, assay.name)
-  size_factors <- .ic2_assay_size_factors(x, modality, assay.name)
-  expr <- .ic2_load_features_for_cells(
-    handles = handles,
-    features = gene,
-    cell_ids = cell_ids,
-    chunk.size = chunk.size,
-    transform = transform,
-    size_factors = size_factors
-  )
-  found <- intersect(gene, colnames(expr))
-  missing <- setdiff(gene, found)
-  if (length(missing)) {
-    warning(
-      "Gene(s) not found in assay: ", paste(missing, collapse = ", ")
-    )
-  }
-  if (length(found) < 1L) stop("None of the requested genes were found.")
-  expr <- expr[, found, drop = FALSE]
-  gene <- found
 
-  ## Z-score is for scatter contrast only. Violin / box / bar stay on
-  ## log2(x+1) (or the chosen transform), which is >= 0.
+  expr <- NULL
+  cat_df <- NULL
+  if (any_discrete) {
+    cat_mat <- vector("list", n_panel)
+    for (i in seq_len(n_panel)) {
+      cat_mat[[i]] <- as.character(meta[[spec$key[i]]])
+    }
+    names(cat_mat) <- panels
+  } else {
+    expr <- matrix(
+      NA_real_,
+      nrow = length(cell_ids),
+      ncol = n_panel,
+      dimnames = list(cell_ids, panels)
+    )
+    if (any_assay) {
+      assay_keys <- unique(spec$key[spec$source == "assay"])
+      handles <- .ic2_get_assay_handles(x, modality, assay.name)
+      size_factors <- .ic2_assay_size_factors(x, modality, assay.name)
+      expr_g <- .ic2_load_features_for_cells(
+        handles = handles,
+        features = assay_keys,
+        cell_ids = cell_ids,
+        chunk.size = chunk.size,
+        transform = transform,
+        size_factors = size_factors
+      )
+      found <- intersect(assay_keys, colnames(expr_g))
+      missing <- setdiff(assay_keys, found)
+      if (length(missing)) {
+        warning(
+          "Gene(s) not found in assay: ", paste(missing, collapse = ", ")
+        )
+      }
+      if (length(found) < 1L && !any_meta) {
+        stop("None of the requested genes were found.")
+      }
+      for (i in which(spec$source == "assay")) {
+        k <- spec$key[i]
+        if (k %in% found) {
+          expr[, panels[i]] <- as.numeric(expr_g[, k])
+        }
+      }
+      ## Drop assay panels that were not found
+      keep_panel <- !(spec$source == "assay" & !spec$key %in% found)
+      if (!all(keep_panel)) {
+        spec <- spec[keep_panel, , drop = FALSE]
+        panels <- as.character(spec$panel)
+        expr <- expr[, panels, drop = FALSE]
+        n_panel <- length(panels)
+      }
+      if (n_panel < 1L) stop("None of the requested genes/metadata columns were found.")
+    }
+    for (i in which(spec$source == "meta")) {
+      expr[, panels[i]] <- as.numeric(meta[[spec$key[i]]])
+    }
+  }
+
+  ## Z-score is for scatter gene contrast only (not metadata).
   do_z <- isTRUE(scale.rows) && !identical(assay.name, "scale.data") &&
-    identical(plot_kind, "scatter")
+    identical(plot_kind, "scatter") && !any_meta && !any_discrete &&
+    !is.null(expr)
   if (do_z && ncol(expr) > 0L && nrow(expr) > 1L) {
     expr <- scale(expr)
     expr[!is.finite(expr)] <- 0
@@ -312,7 +396,10 @@ gene.plot <- function(
   }
 
   rep <- .ic2_banner_start(rep, c(
-    paste0("Genes: ", paste(gene, collapse = ", ")),
+    paste0(
+      if (any_meta && !any_assay) "Metadata: " else if (any_meta) "Features: " else "Genes: ",
+      paste(panels, collapse = ", ")
+    ),
     paste0(
       "Assay: ", assay.name, "   |   transform: ", transform,
       if (do_z) " + z" else "",
@@ -324,57 +411,8 @@ gene.plot <- function(
   .ic2_step(rep, "[3/3] Building plot")
 
   if (identical(plot_kind, "scatter")) {
-    ## Long format for facet when multi-gene (preserve request order)
-    dfs <- lapply(gene, function(g) {
-      data.frame(
-        Dim1 = emb[, 1L],
-        Dim2 = emb[, 2L],
-        cell = cell_ids,
-        gene = g,
-        expression = as.numeric(expr[, g]),
-        stringsAsFactors = FALSE
-      )
-    })
-    df <- do.call(rbind, dfs)
-    df$gene <- factor(df$gene, levels = gene)
-    color_name <- if (do_z) "z" else "expr"
-    lims <- NULL
-    if (do_z) {
-      ## Per-gene positive-z rescale to [0,1] so sparse markers still saturate
-      df$expression <- ave(df$expression, df$gene, FUN = function(v) {
-        v <- pmax(as.numeric(v), 0)
-        hi <- as.numeric(stats::quantile(v, probs = 0.98, na.rm = TRUE, names = FALSE))
-        hi <- max(hi, 0.75, na.rm = TRUE)
-        pmin(v / hi, 1)
-      })
-      lims <- c(0, 1)
-      color_name <- "z"
-    } else if (!is.null(scale.color) && length(scale.color) == 2L) {
-      qs <- as.numeric(stats::quantile(
-        df$expression, probs = scale.color, na.rm = TRUE, names = FALSE
-      ))
-      if (all(is.finite(qs)) && qs[1] < qs[2]) {
-        lims <- qs
-        df$expression <- pmin(pmax(df$expression, lims[1]), lims[2])
-      }
-    }
     ink <- "#2C2C2C"
-    p <- ggplot2::ggplot(
-      df,
-      ggplot2::aes(x = .data$Dim1, y = .data$Dim2, colour = .data$expression, text = .data$cell)
-    ) +
-      ggplot2::geom_point(size = cell.size, alpha = cell.transparency) +
-      ggplot2::scale_colour_gradientn(
-        colours = colors,
-        name = color_name,
-        limits = lims
-      ) +
-      ggplot2::labs(
-        title = if (length(gene) == 1L) gene else "Gene expression",
-        x = paste0(emb_name, dims[1]),
-        y = paste0(emb_name, dims[2])
-      ) +
-      ggplot2::theme_classic(base_size = 13) +
+    theme_sc <- ggplot2::theme_classic(base_size = 13) +
       ggplot2::theme(
         plot.background = ggplot2::element_blank(),
         panel.background = ggplot2::element_rect(fill = back.col, colour = NA),
@@ -395,14 +433,100 @@ gene.plot <- function(
         legend.background = ggplot2::element_blank(),
         legend.key = ggplot2::element_blank()
       )
-    if (length(gene) > 1L) {
-      p <- p + .ic2_facet_wrap(~gene)
+
+    if (any_discrete) {
+      dfs <- lapply(seq_len(n_panel), function(i) {
+        data.frame(
+          Dim1 = emb[, 1L],
+          Dim2 = emb[, 2L],
+          cell = cell_ids,
+          gene = panels[i],
+          category = cat_mat[[panels[i]]],
+          stringsAsFactors = FALSE
+        )
+      })
+      df <- do.call(rbind, dfs)
+      df$gene <- factor(df$gene, levels = panels)
+      df$category <- .ic2_factor_sorted(df$category)
+      p <- ggplot2::ggplot(
+        df,
+        ggplot2::aes(
+          x = .data$Dim1, y = .data$Dim2,
+          colour = .data$category, text = .data$cell
+        )
+      ) +
+        ggplot2::geom_point(size = cell.size, alpha = cell.transparency) +
+        ggplot2::scale_colour_discrete(name = if (n_panel == 1L) panels else NULL) +
+        ggplot2::labs(
+          title = if (n_panel == 1L) panels else "Metadata",
+          x = paste0(emb_name, dims[1]),
+          y = paste0(emb_name, dims[2])
+        ) +
+        theme_sc
+      if (n_panel > 1L) {
+        p <- p + .ic2_facet_wrap(~gene)
+      }
+    } else {
+      ## Long format for facet when multi-feature (preserve request order)
+      dfs <- lapply(panels, function(g) {
+        data.frame(
+          Dim1 = emb[, 1L],
+          Dim2 = emb[, 2L],
+          cell = cell_ids,
+          gene = g,
+          expression = as.numeric(expr[, g]),
+          stringsAsFactors = FALSE
+        )
+      })
+      df <- do.call(rbind, dfs)
+      df$gene <- factor(df$gene, levels = panels)
+      color_name <- if (do_z) "z" else if (any_meta && !any_assay) panels[1L] else "expr"
+      if (any_meta && !any_assay && n_panel > 1L) color_name <- "value"
+      lims <- NULL
+      if (do_z) {
+        ## Per-gene positive-z rescale to [0,1] so sparse markers still saturate
+        df$expression <- ave(df$expression, df$gene, FUN = function(v) {
+          v <- pmax(as.numeric(v), 0)
+          hi <- as.numeric(stats::quantile(v, probs = 0.98, na.rm = TRUE, names = FALSE))
+          hi <- max(hi, 0.75, na.rm = TRUE)
+          pmin(v / hi, 1)
+        })
+        lims <- c(0, 1)
+        color_name <- "z"
+      } else if (!is.null(scale.color) && length(scale.color) == 2L) {
+        qs <- as.numeric(stats::quantile(
+          df$expression, probs = scale.color, na.rm = TRUE, names = FALSE
+        ))
+        if (all(is.finite(qs)) && qs[1] < qs[2]) {
+          lims <- qs
+          df$expression <- pmin(pmax(df$expression, lims[1]), lims[2])
+        }
+      }
+      p <- ggplot2::ggplot(
+        df,
+        ggplot2::aes(x = .data$Dim1, y = .data$Dim2, colour = .data$expression, text = .data$cell)
+      ) +
+        ggplot2::geom_point(size = cell.size, alpha = cell.transparency) +
+        ggplot2::scale_colour_gradientn(
+          colours = colors,
+          name = color_name,
+          limits = lims
+        ) +
+        ggplot2::labs(
+          title = if (n_panel == 1L) panels else if (any_meta && !any_assay) "Metadata" else "Gene expression",
+          x = paste0(emb_name, dims[1]),
+          y = paste0(emb_name, dims[2])
+        ) +
+        theme_sc
+      if (n_panel > 1L) {
+        p <- p + .ic2_facet_wrap(~gene)
+      }
     }
   } else {
     if (!"cluster_id" %in% colnames(meta)) {
       stop(plot_kind, " needs 'cluster_id' in cell_data. Run run.clustering() first.")
     }
-    dfs <- lapply(gene, function(g) {
+    dfs <- lapply(panels, function(g) {
       data.frame(
         cluster = .ic2_factor_sorted(meta$cluster_id),
         gene = g,
@@ -411,14 +535,26 @@ gene.plot <- function(
       )
     })
     df <- do.call(rbind, dfs)
-    df$gene <- factor(df$gene, levels = gene)
-    ylab.txt <- switch(
-      transform,
-      log2p1 = "log2 expression",
-      log1p = "log1p expression",
-      paste0("expression (", assay.name, ")")
-    )
-    title.txt <- if (length(gene) == 1L) gene else "Gene expression"
+    df$gene <- factor(df$gene, levels = panels)
+    ylab.txt <- if (any_meta && !any_assay) {
+      if (n_panel == 1L) panels else "value"
+    } else {
+      switch(
+        transform,
+        log2p1 = "log2 expression",
+        log1p = "log1p expression",
+        paste0("expression (", assay.name, ")")
+      )
+    }
+    ## Metadata can be negative / unbounded - don't force y>=0 for meta-only
+    y_limits <- if (any_meta && !any_assay) NULL else c(0, NA)
+    title.txt <- if (n_panel == 1L) {
+      panels
+    } else if (any_meta && !any_assay) {
+      "Metadata"
+    } else {
+      "Gene expression"
+    }
     ink <- "#2C2C2C"
     theme_dist <- ggplot2::theme_classic(base_size = 13) +
       ggplot2::theme(
@@ -450,7 +586,7 @@ gene.plot <- function(
         ggplot2::geom_violin(scale = "width", trim = TRUE, colour = "grey40", linewidth = 0.25) +
         ggplot2::scale_y_continuous(
           expand = ggplot2::expansion(mult = c(0, 0.16)),
-          limits = c(0, NA)
+          limits = y_limits
         ) +
         ggplot2::labs(title = title.txt, x = "cluster", y = ylab.txt) +
         theme_dist
@@ -471,7 +607,7 @@ gene.plot <- function(
         ) +
         ggplot2::scale_y_continuous(
           expand = ggplot2::expansion(mult = c(0, 0.12)),
-          limits = c(0, NA)
+          limits = y_limits
         ) +
         ggplot2::labs(title = title.txt, x = "cluster", y = ylab.txt) +
         theme_dist +
@@ -490,9 +626,14 @@ gene.plot <- function(
           stringsAsFactors = FALSE
         )
       }))
-      summ$gene <- factor(summ$gene, levels = gene)
+      summ$gene <- factor(summ$gene, levels = panels)
       summ$cluster <- factor(summ$cluster, levels = levels(df$cluster))
       summ$sd[!is.finite(summ$sd)] <- 0
+      bar_ylab <- if (any_meta && !any_assay) {
+        paste0("mean +/- SD", if (n_panel == 1L) paste0(" (", panels, ")") else "")
+      } else {
+        paste0("mean +/- SD (", assay.name, ")")
+      }
       p <- ggplot2::ggplot(
         summ,
         ggplot2::aes(x = .data$cluster, y = .data$mean, fill = .data$cluster)
@@ -509,11 +650,11 @@ gene.plot <- function(
         ) +
         ggplot2::labs(
           title = title.txt, x = "cluster",
-          y = paste0("mean +/- SD (", assay.name, ")")
+          y = bar_ylab
         ) +
         theme_dist
     }
-    if (length(gene) > 1L) {
+    if (n_panel > 1L) {
       p <- p + .ic2_facet_wrap(~gene, scales = "free_y")
     }
   }
@@ -531,10 +672,79 @@ gene.plot <- function(
   }
 
   .ic2_finish(rep, extra_lines = paste0(
-    "ggplot   |   ", plot.type, "   |   genes: ", length(gene),
+    "ggplot   |   ", plot.type, "   |   features: ", n_panel,
     "   |   cells: ", .ic2_fmt_num(length(cell_ids))
   ))
   invisible(p)
+}
+
+#' Resolve gene.plot ids to assay genes or cell_data metadata columns
+#'
+#' \code{"meta:COL"} forces metadata. A plain name that exactly matches a
+#' \code{cell_data} column is treated as metadata; otherwise as a gene.
+#'
+#' @keywords internal
+.ic2_gene_plot_resolve_ids <- function(gene, meta) {
+  gene <- as.character(gene)
+  gene <- gene[nzchar(gene)]
+  if (!length(gene)) stop("Provide at least one gene id or metadata column in 'gene'.")
+  if (!is.data.frame(meta)) stop("'cell_data' must be a data.frame.")
+  meta_cols <- colnames(meta)
+
+  rows <- lapply(gene, function(g) {
+    forced <- grepl("^meta:", g, ignore.case = TRUE)
+    if (isTRUE(forced)) {
+      col <- sub("(?i)^meta:", "", g, perl = TRUE)
+      col <- trimws(col)
+      if (!nzchar(col)) {
+        stop("Empty metadata column after 'meta:'. Example: gene = \"meta:nGenes\".")
+      }
+      if (!col %in% meta_cols) {
+        stop(
+          "Metadata column '", col, "' not found in cell_data. ",
+          "Available: ", paste(utils::head(meta_cols, 40L), collapse = ", "),
+          if (length(meta_cols) > 40L) ", ..." else "",
+          "."
+        )
+      }
+      v <- meta[[col]]
+      return(list(
+        request = g,
+        label = col,
+        source = "meta",
+        key = col,
+        discrete = .ic2_plot_col_is_discrete(v, col)
+      ))
+    }
+    if (g %in% meta_cols) {
+      v <- meta[[g]]
+      return(list(
+        request = g,
+        label = g,
+        source = "meta",
+        key = g,
+        discrete = .ic2_plot_col_is_discrete(v, g)
+      ))
+    }
+    list(
+      request = g,
+      label = g,
+      source = "assay",
+      key = g,
+      discrete = FALSE
+    )
+  })
+
+  spec <- data.frame(
+    request = vapply(rows, `[[`, "", "request"),
+    label = vapply(rows, `[[`, "", "label"),
+    source = vapply(rows, `[[`, "", "source"),
+    key = vapply(rows, `[[`, "", "key"),
+    discrete = vapply(rows, `[[`, FALSE, "discrete"),
+    stringsAsFactors = FALSE
+  )
+  spec$panel <- make.unique(as.character(spec$label), sep = ".")
+  spec
 }
 
 #' Load selected features for selected cells from assay handles

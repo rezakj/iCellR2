@@ -14,6 +14,8 @@ cell.filter(
   max.genes = Inf,
   min.umis = 0,
   max.umis = Inf,
+  max.doublet.score = NULL,
+  remove.called.doublets = FALSE,
   filter.by.cell.id = NULL,
   keep.cell.id = NULL,
   filter.by.gene = NULL,
@@ -39,6 +41,16 @@ gates (and for optional physical rewrite). Default: active assay.}
 \item{min.genes, max.genes}{Allowed genes-per-cell range.}
 
 \item{min.umis, max.umis}{Allowed UMI-per-cell range.}
+
+\item{max.doublet.score}{Optional upper bound on
+\code{cell_data$doublet.score}. Default \code{NULL} (no score gate).
+When set, cells with score \eqn{\le} this value are kept. If the column
+is missing, loads \code{metadata/qc/doublets.tsv} when present.}
+
+\item{remove.called.doublets}{If \code{TRUE}, drop cells whose
+\code{cell_data$doublet} call equals \code{"doublet"} (case-insensitive).
+Default \code{FALSE}. If the column is missing, loads
+\code{metadata/qc/doublets.tsv} when present.}
 
 \item{filter.by.cell.id}{Optional character vector of cell ids to remove.}
 
@@ -88,13 +100,19 @@ Filtering criteria (combined with AND across categories):
 \item mitochondrial fraction (\code{mito.percent})
 \item genes per cell (\code{nGenes})
 \item UMIs per cell (\code{UMIs})
+\item optional doublet score / called-doublet gates (after
+\code{\link{run.doublets}}; auto-loads
+\code{metadata/qc/doublets.tsv} into \code{cell_data} when those
+columns are missing but the sidecar exists)
 \item explicit cell ids to drop or keep
 \item optional gene expression gate (OR across genes): keep cells with
 expression \eqn{\ge} \code{filter.by.gene.exp.min} for at least
 one listed gene (evaluated in chunks on disk)
 }
 
-Run \code{\link{qc.stats}} before mito / nGenes / UMI filters.
+Run \code{\link{qc.stats}} before mito / nGenes / UMI filters. Run
+\code{\link{run.doublets}} before doublet score / call filters (or keep
+\code{metadata/qc/doublets.tsv} from a prior run).
 }
 \examples{
 \dontrun{
@@ -106,6 +124,10 @@ obj <- cell.filter(
   max.genes = 6000,
   min.umis = 500
 )
+# after run.doublets():
+obj <- cell.filter(obj, max.doublet.score = 0.5)
+obj <- cell.filter(obj, remove.called.doublets = TRUE)
+obj <- cell.filter(obj, max.doublet.score = 0.5, remove.called.doublets = TRUE)
 obj <- norm.data(obj)   # writes "data" with filtered cells only
 }
 

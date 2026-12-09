@@ -53,6 +53,8 @@ GPL-3 — see https://www.gnu.org/licenses/gpl-3.0.txt.
 
 ## Links
 
-- Homepage: https://rezakj.github.io/iCellR2/
+- Homepage / dashboard: https://rezakj.github.io/iCellR2/
 - Issues: https://github.com/rezakj/iCellR2/issues
 - Source: https://github.com/rezakj/iCellR2
+- iCellPy (PyPI): https://pypi.org/project/icellpy/
+- iCellPy (source): https://github.com/rezakj/iCellPy

@@ -1,3 +1,124 @@
+# iCellR2 2.0.33
+
+* `clust.ord`: drop `top.rank`; order by distance on `gene.model` HVGs
+  (or a character gene vector). Averages only those features (fast on
+  large SODAs). `clust.avg.exp` gains optional `features=`.
+
+# iCellR2 2.0.32
+
+* `doublets.plot`: annotate call threshold and % called (from labels /
+  stored `params$qc$doublets$threshold`); outline called doublets on
+  scatter/hex panels; replace score-vs-UMIs with a score histogram +
+  threshold line (png/html).
+
+# iCellR2 2.0.31
+
+* ASCII-clean tip R sources (CRAN Non-ASCII check).
+* Declare Suggests: hexbin (optional hex heatmaps in doublets.plot /
+  large-n QC panels).
+
+# iCellR2 2.0.30
+
+* New `doublets.plot()`: 2x2 doublet diagnostics (genes x log10(UMI) score
+  heatmap gray->red, score box by sample, UMI x genes score map, score vs
+  UMIs). Auto-loads `metadata/qc/doublets.tsv` like `cell.filter`. Writes
+  png/pdf/svg/html via `out.name` / `format` (stats.plot-style). CLI
+  `iCellR2 doublets.plot` added.
+
+# iCellR2 2.0.29
+
+* `cell.filter` / `open.soda`: if `doublet.score` / `doublet` are missing
+  from `cell_data` but `metadata/qc/doublets.tsv` exists, auto-merge those
+  columns (and persist into canonical `metadata/cell_data.tsv` on filter).
+* Fix SODA relative `metadata_paths` that re-prefix the archive folder name
+  (avoid nested `Project.soda/Project.soda/metadata/...` on persist).
+
+# iCellR2 2.0.28
+
+* `stats.plot` / `qc.dashboard`: restore classic F0005 2x2 QC only (UMI x
+  genes, genes/cell, UMIs/cell, mito%/cell). Doublet diagnostic panels are
+  no longer appended when `doublet.score` exists; filter doublets with
+  `cell.filter` / `gene.plot(meta:...)` after `run.doublets`. Keep integer /
+  comma UMI y labels and independent scales (`align = "none"`).
+
+# iCellR2 2.0.27
+
+* `stats.plot` / `qc.dashboard`: harden UMI y-axis integer/comma labels;
+  fix log10(UMI) tick range/labels on the doublet genesxUMI panel; score
+  heatmap palette is gray->red (same family as the mito UMI x genes plot).
+
+# iCellR2 2.0.26
+
+* `gene.plot`: plot `cell_data` metadata via `gene = "meta:COL"` (e.g.
+  `meta:nGenes`, `meta:UMIs`, `meta:mito.percent`, `meta:doublet.score`)
+  or a plain name that exactly matches a column (metadata preferred over
+  gene). Numeric -> continuous scale; character/factor -> discrete colours
+  on embeddings. Works with embedding / violin / boxplot / barplot.
+  Clear error if a forced `meta:` column is missing.
+
+# iCellR2 2.0.25
+
+* `cell.filter`: optional `max.doublet.score` and
+  `remove.called.doublets` (defaults `NULL` / `FALSE` - no change for
+  existing workflows; `run.doublets` not required unless these are set).
+  Score gate keeps `doublet.score <=` threshold; call gate drops
+  case-insensitive `"doublet"`. Both AND with mito / genes / UMI gates.
+  Clear errors if the needed columns are missing. CLI flags added.
+
+# iCellR2 2.0.24
+
+* `stats.plot` / `qc.dashboard`: when `doublet.score` is present, append
+  nGenes vs log10(UMI) coloured by continuous score (default heatmap
+  gray -> white -> red; auto hex/bin mean-score for large n; called
+  doublets outlined) and a stats.plot-style score violin/box by
+  `group.by` / `condition_id`.
+* Fix UMI boxplot mapping/scale/labels: y = `UMIs` (not nGenes), ylab
+  `"number of UMIs per cell"` (classic stats.plot), independent y-scale
+  (no ggpubr axis sync with nGenes/mito), comma-formatted count labels.
+  Core 2x2 layout unchanged when doublet columns are absent.
+
+# iCellR2 2.0.23
+
+* `stats.plot` / `qc.dashboard`: when `doublet.score` is present, append
+  doublet diagnostics (log10(UMI) vs mito coloured by continuous score
+  with called-doublet outlines; auto hex/bin mean-score map for large n;
+  score density by singlet/doublet call). Original QC panels/layout
+  unchanged when doublet columns are absent.
+
+# iCellR2 2.0.22
+
+* `run.doublets`: default `sketch = FALSE` (all-cell HVG ranking).
+  Optional `sketch = TRUE` / `sketch.cells` still available for faster
+  HVG ranking; PCA and scores always use all cells. Atlas speed from
+  sparse loaders, streamed PCA, and chunked FNN.
+* `stats.plot` / `qc.dashboard`: keep the original QC layout; append a
+  doublet-score panel only when `doublet.score` is present.
+
+# iCellR2 2.0.21
+
+* `run.doublets`: clarify that cell sketch (when enabled) is only for
+  mean-rank HVG selection; PCA fit and doublet scores always use all
+  cells.
+
+# iCellR2 2.0.20
+
+* `iclust` / `run.clustering`: choose embeddings with `use=` only
+  (`auto`, `pca`, `aligned_pca`, `umap`, `aligned_umap`, `tsne`,
+  `aligned_tsne`, `knetl`, `aligned_knetl`). Deprecated `reduction=`
+  maps to `use=` with a warning; classic `data.type=` remains an alias
+  for `use=`. CLI help aligned.
+
+# iCellR2 2.0.19
+
+* Add `run.doublets` / `i.doublets`: scalable artificial-pair doublet
+  finder (count-space pair sums, normalize, HVG, PCA on real cells,
+  project artificials, kNN artificial-neighbor fraction). Calls the top
+  `expected.doublet.rate` as doublets. Writes `doublet.score` and
+  `doublet` into `cell_data` (and `metadata/qc/doublets.tsv`) for
+  `stats.plot` / `qc.dashboard` and `cluster.plot(col.by =
+  "doublet.score")`. Optional `pairing = "abundance"` (UMI-weighted
+  parents). CLI: `iCellR2 run.doublets`. Intended after `qc.stats`.
+
 # iCellR2 2.0.18
 
 * `gene.plot` matches `cluster.plot`: choose embeddings with `plot.type`

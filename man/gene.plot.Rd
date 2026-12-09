@@ -37,7 +37,9 @@ gene.plot(
 \arguments{
 \item{x}{An \code{iCellR2} object.}
 
-\item{gene}{Gene id(s). Multiple genes  ->  faceted scatter / faceted violin.}
+\item{gene}{Gene id(s) and/or metadata column(s). Use \code{"meta:COL"}
+to force a \code{cell_data} column. Multiple values  ->  faceted
+scatter / faceted violin.}
 
 \item{modality}{Modality. Default \code{"rna"}.}
 
@@ -137,6 +139,16 @@ plus distribution charts:
 Genes are streamed from the on-disk assay for the plotted cell sample
 only (\code{max.cells}); the full matrix is never densified.
 }
+\details{
+Metadata columns in \code{cell_data} can be plotted the same way:
+\code{gene = "meta:nGenes"}, \code{"meta:UMIs"},
+\code{"meta:mito.percent"}, \code{"meta:doublet.score"}, or any other
+column. A plain name that exactly matches a \code{cell_data} column is
+treated as metadata first; otherwise it is looked up as a gene.
+Prefix \code{meta:} to force metadata. Numeric columns use a continuous
+colour / value scale; character / factor columns use discrete colours
+(embedding scatter only).
+}
 \examples{
 \dontrun{
 gene.plot(obj, gene = "CD3D")                          # active / aligned UMAP
@@ -148,6 +160,9 @@ gene.plot(obj, gene = "CD3D", plot.type = "aligned_cgumap")
 gene.plot(obj, gene = "CD3D", plot.type = "violin")
 gene.plot(obj, gene = "CD3D", plot.type = "boxplot")
 gene.plot(obj, gene = "CD3D", plot.type = "barplot")
+gene.plot(obj, gene = "meta:nGenes")
+gene.plot(obj, gene = "meta:doublet.score", plot.type = "umap")
+gene.plot(obj, gene = "mito.percent", plot.type = "violin")  # auto meta
 }
 
 }

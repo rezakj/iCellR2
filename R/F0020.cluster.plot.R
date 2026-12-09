@@ -541,7 +541,7 @@ cluster.plot <- function(
   ## Explicit continuous columns (even if few unique values in a demo)
   cont_known <- c(
     "Pseudotime", "mito.percent", "ribo.percent", "nGenes", "nUMI", "UMIs",
-    "S.phase.probability", "g2m.phase.probability"
+    "S.phase.probability", "g2m.phase.probability", "doublet.score"
   )
   if (col.by %in% cont_known || grepl("^branch_prob_", col.by)) {
     return(FALSE)

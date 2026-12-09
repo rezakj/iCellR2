@@ -2,34 +2,49 @@
 #'
 #' Relabels \code{cluster_id} either randomly or by hierarchical clustering
 #' of per-cluster average expression (pseudotime-ish order along the
-#' dendrogram). Requires \code{\link{clust.avg.exp}} for
-#' \code{how.to.order = "distance"} (runs it automatically if missing).
+#' dendrogram). For \code{how.to.order = "distance"}, averages only
+#' \code{gene.model} / HVG features (from \code{\link{make.gene.model}}) so
+#' large SODAs stay fast.
 #'
 #' @param x An \code{iCellR2} object with \code{cluster_id}.
-#' @param top.rank Genes (by mean across clusters) used for the dendrogram.
-#'   Default \code{500}.
+#' @param gene.model Feature set for distance ordering. \code{TRUE}
+#'   (default) uses \code{x@modalities[[modality]]$gene.model} /
+#'   \code{x@misc$gene.model} (or the SODA gene-model table). A character
+#'   vector of feature ids is also accepted.
 #' @param clust.method \code{hclust} method. Default \code{"complete"}.
 #' @param dist.method Distance for cluster-average profiles.
 #' @param how.to.order \code{"distance"} (default) or \code{"random"}.
 #' @param modality Modality for averages / metadata. Default \code{"rna"}.
+#' @param assay.name Assay for averages; default active assay.
+#' @param chunk.size Cells per HDF5 read when averaging. Default
+#'   \code{200000}.
 #' @param verbose Progress style.
 #'
 #' @return Updated \code{iCellR2} with remapped \code{cluster_id}.
 #'
+#' @examples
+#' \dontrun{
+#' obj <- make.gene.model(obj)
+#' obj <- clust.ord(obj)                          # HVGs from gene.model
+#' obj <- clust.ord(obj, gene.model = my_genes)
+#' }
+#'
 #' @export
 clust.ord <- function(
     x = NULL,
-    top.rank = 500L,
+    gene.model = TRUE,
     dist.method = "euclidean",
     clust.method = "complete",
     how.to.order = c("distance", "random"),
     modality = "rna",
+    assay.name = NULL,
+    chunk.size = 200000L,
     verbose = TRUE
 ) {
   .ic2_require_object(x)
   how.to.order <- match.arg(how.to.order)
   modality <- tolower(modality)
-  top.rank <- as.integer(top.rank)
+  chunk.size <- as.integer(chunk.size)
 
   if (!"cluster_id" %in% colnames(x@cell_data)) {
     stop("No 'cluster_id' in cell_data. Run run.clustering() first.")
@@ -47,33 +62,33 @@ clust.ord <- function(
   ))
 
   .ic2_step(rep, "[1/2] Computing new label order")
+  features_used <- NULL
   if (identical(how.to.order, "random")) {
     set.seed(1)
     BestOrd <- sample(uniq)
   } else {
-    avg <- x@misc$clust.avg
-    if (is.null(avg) && !is.null(x@storage$metadata_paths$clust_avg) &&
-        file.exists(x@storage$metadata_paths$clust_avg)) {
-      avg <- .ic2_soda_read_table(x@storage$metadata_paths$clust_avg)
-      x@misc$clust.avg <- avg
-    }
-    if (is.null(avg)) {
-      .ic2_step(rep, "  No clust.avg yet  -  running clust.avg.exp()")
-      x <- clust.avg.exp(x, modality = modality, verbose = verbose)
-      avg <- x@misc$clust.avg
-    }
-    mat <- as.matrix(avg[, setdiff(colnames(avg), "gene"), drop = FALSE])
-    rownames(mat) <- avg$gene
-    ## column names cluster_N
-    cn <- colnames(mat)
-    cl_nums <- as.integer(sub("^cluster_", "", cn))
-    mat <- mat[, order(cl_nums), drop = FALSE]
-    cl_nums <- sort(cl_nums)
-
-    mat <- mat[order(rowMeans(mat), decreasing = TRUE), , drop = FALSE]
-    mat <- utils::head(mat, min(top.rank, nrow(mat)))
+    features_used <- .ic2_clust_ord_resolve_genes(x, modality, gene.model)
+    .ic2_step(rep, paste0(
+      "  Averaging ", .ic2_fmt_num(length(features_used)),
+      " gene.model features (not all genes)"
+    ))
+    avg <- .ic2_clust_avg_means(
+      x = x,
+      modality = modality,
+      assay.name = assay.name,
+      features = features_used,
+      low.cell.filt = 1L,
+      chunk.size = chunk.size,
+      rep = NULL
+    )
+    mat <- avg$mean_mat
+    cl_nums <- avg$clusters
+    ## Restrict to clusters present in the object labels
+    keep_cl <- cl_nums %in% uniq
+    mat <- mat[, keep_cl, drop = FALSE]
+    cl_nums <- cl_nums[keep_cl]
     if (ncol(mat) < 2L) {
-      BestOrd <- cl_nums
+      BestOrd <- if (length(cl_nums)) cl_nums else uniq
     } else {
       d <- stats::dist(scale(t(mat)), method = dist.method)
       hc <- stats::hclust(d, method = clust.method)
@@ -123,8 +138,15 @@ clust.ord <- function(
   x <- .ic2_log_command(
     x, "clust.ord",
     arguments = list(
-      how.to.order = how.to.order, top.rank = top.rank,
-      dist.method = dist.method, clust.method = clust.method
+      how.to.order = how.to.order,
+      gene.model = if (is.character(gene.model)) {
+        paste0("character(", length(gene.model), ")")
+      } else {
+        gene.model
+      },
+      n_features = length(features_used),
+      dist.method = dist.method,
+      clust.method = clust.method
     ),
     outputs = list(
       order = BestOrd,
@@ -141,4 +163,56 @@ clust.ord <- function(
     "New order: ", paste(BestOrd, collapse = "  ->  ")
   ))
   x
+}
+
+#' Resolve gene.model / HVG ids for clust.ord distance ordering.
+#' @keywords internal
+.ic2_clust_ord_resolve_genes <- function(x, modality, gene.model) {
+  if (is.character(gene.model)) {
+    features <- unique(as.character(gene.model))
+    features <- features[nzchar(features)]
+    if (length(features) < 2L) {
+      stop("'gene.model' character vector needs at least 2 feature ids.")
+    }
+    return(features)
+  }
+  if (!(isTRUE(gene.model) || isFALSE(gene.model) || is.null(gene.model))) {
+    stop(
+      "'gene.model' must be TRUE (use object gene.model) or a character ",
+      "vector of feature ids."
+    )
+  }
+  if (isFALSE(gene.model) || is.null(gene.model)) {
+    stop(
+      "'gene.model = FALSE' is not supported; pass TRUE or a character ",
+      "vector of HVGs. Run make.gene.model() first."
+    )
+  }
+
+  features <- x@modalities[[modality]]$gene.model %||% x@misc$gene.model
+  features <- as.character(features)
+  if (is.null(features) || length(features) < 2L) {
+    gm_tsv <- file.path(
+      x@storage$root_dir, "metadata", paste0(modality, "_gene_model.tsv")
+    )
+    gm_rds <- file.path(
+      x@storage$root_dir, "metadata", paste0(modality, "_gene_model.rds")
+    )
+    if (file.exists(gm_tsv)) {
+      tab <- utils::read.delim(gm_tsv, sep = "\t", stringsAsFactors = FALSE)
+      col <- if ("feature_id" %in% names(tab)) "feature_id" else names(tab)[[1L]]
+      features <- as.character(tab[[col]])
+    } else if (file.exists(gm_rds)) {
+      features <- as.character(readRDS(gm_rds))
+    }
+  }
+  features <- unique(as.character(features))
+  features <- features[nzchar(features)]
+  if (length(features) < 2L) {
+    stop(
+      "No gene.model found. Run make.gene.model() or pass ",
+      "gene.model = c(...)."
+    )
+  }
+  features
 }

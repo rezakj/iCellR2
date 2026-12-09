@@ -7,6 +7,9 @@
 .ic2_soda_path_abs(root, path)
 }
 \description{
-Resolve a soda.json path against the SODA root
+Relative paths that accidentally include the SODA folder name itself
+(e.g. \code{Project.soda/metadata/cell_data.tsv} when \code{root} is
+already \code{.../Project.soda}) are stripped so we do not nest a second
+copy under \code{root/Project.soda/...}.
 }
 \keyword{internal}
